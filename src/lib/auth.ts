@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import mongoose from "mongoose";
+import { jwt } from "better-auth/plugins";
 
 import { env } from "../config/env.js";
 
@@ -19,6 +20,21 @@ export const createAuth = () => {
     database: mongodbAdapter(db, {
       client,
     }),
+    plugins: [
+  jwt({
+    jwt: {
+      issuer: env.BETTER_AUTH_URL,
+      audience: "zoorca-api",
+      expirationTime: "15m",
+
+      definePayload: ({ session }) => ({
+        sid: session.id,
+      }),
+    },
+
+    disableSettingJwtHeader: true,
+  }),
+],
 
     trustedOrigins: [env.CLIENT_URL],
 

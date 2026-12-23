@@ -9,8 +9,13 @@ import { errorHandler } from "./middlewares/errorHandler.js";
 
 import type { Auth } from "./lib/auth.js";
 
+import { createAuthenticate } from "./middlewares/authenticate.js";
+import { authorize } from "./middlewares/authorize.js";
+
 export const createApp = (auth: Auth) => {
   const app = express();
+
+  const authenticate = createAuthenticate(auth);
 
   // Global middlewares
   app.use(helmet());
@@ -62,7 +67,39 @@ export const createApp = (auth: Auth) => {
       message: "Zoorca API Version 1",
     });
   });
+// Authenticated user route
+app.get("/api/v1/auth/me", authenticate, (req, res) => {
+  res.status(200).json({
+    success: true,
+    user: res.locals.authUser,
+  });
+});
 
+// Seller-only route
+app.get(
+  "/api/v1/seller/check",
+  authenticate,
+  authorize("seller"),
+  (req, res) => {
+    res.status(200).json({
+      success: true,
+      message: "Seller access granted",
+    });
+  }
+);
+
+// Admin-only route
+app.get(
+  "/api/v1/admin/check",
+  authenticate,
+  authorize("admin"),
+  (req, res) => {
+    res.status(200).json({
+      success: true,
+      message: "Admin access granted",
+    });
+  }
+);
   // Not found middleware
   app.use((req, res) => {
     res.status(404).json({
