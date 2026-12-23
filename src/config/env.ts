@@ -13,6 +13,10 @@ const envSchema = z.object({
   MONGODB_URI: z.string().min(1),
 
   DB_NAME: z.string().min(1),
+
+  BETTER_AUTH_URL: z.string().url(),
+
+  BETTER_AUTH_SECRET: z.string().min(32),
 });
 
 export const env = envSchema.parse(process.env);
