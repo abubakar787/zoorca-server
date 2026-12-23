@@ -9,6 +9,10 @@ const envSchema = z.object({
     .default("development"),
 
   CLIENT_URL: z.string().url().default("http://localhost:3000"),
+
+  MONGODB_URI: z.string().min(1),
+
+  DB_NAME: z.string().min(1),
 });
 
 export const env = envSchema.parse(process.env);
