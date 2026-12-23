@@ -6,7 +6,14 @@ export const errorHandler: ErrorRequestHandler = (
   res,
   next
 ) => {
-  console.error(error);
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
+
+  console.error("Unhandled request error", {
+    name: error instanceof Error ? error.name : "UnknownError",
+  });
 
   const status =
     error?.status === 400 || error?.status === 413

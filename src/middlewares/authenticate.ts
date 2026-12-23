@@ -7,7 +7,7 @@ import mongoose from "mongoose";
 
 import { env } from "../config/env.js";
 import type { Auth } from "../lib/auth.js";
-import { isUserRole } from "../types/auth.js";
+import { isUserRole, isSellerStatus } from "../types/auth.js";
 import type { AuthenticatedUser } from "../types/auth.js";
 
 interface SessionRecord {
@@ -21,6 +21,9 @@ interface UserRecord {
   name: string;
   email: string;
   role: string;
+  isBanned?: boolean;
+  sellerStatus?: unknown;
+  sellerSuspended?: boolean;
 }
 
 const idCandidates = (id: string): (ObjectId | string)[] => {
@@ -118,6 +121,9 @@ export const createAuthenticate = (
               name: 1,
               email: 1,
               role: 1,
+              isBanned: 1,
+              sellerStatus: 1,
+              sellerSuspended: 1,
             },
           }
         );
@@ -130,11 +136,19 @@ export const createAuthenticate = (
         return;
       }
 
+      // Check the current DB state, not a possibly stale JWT role or status.
+      if (user.isBanned === true) {
+        res.status(403).json({ success: false, message: "Account is banned" });
+        return;
+      }
+
       const authUser: AuthenticatedUser = {
         id: userId,
         name: user.name,
         email: user.email,
         role: user.role,
+        sellerStatus: isSellerStatus(user.sellerStatus) ? user.sellerStatus : null,
+        sellerSuspended: user.sellerSuspended === true,
       };
 
       res.locals.authUser = authUser;

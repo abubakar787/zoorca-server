@@ -10,7 +10,14 @@ import { errorHandler } from "./middlewares/errorHandler.js";
 import type { Auth } from "./lib/auth.js";
 
 import { createAuthenticate } from "./middlewares/authenticate.js";
-import { authorize } from "./middlewares/authorize.js";
+import { authorize, requireApprovedSeller } from "./middlewares/authorize.js";
+
+import {
+  createUserRoutes,
+  createAdminUserRoutes,
+  createAdminSellerRoutes,
+} from "./modules/users/user.routes.js";
+
 
 export const createApp = (auth: Auth) => {
   const app = express();
@@ -79,7 +86,7 @@ app.get("/api/v1/auth/me", authenticate, (req, res) => {
 app.get(
   "/api/v1/seller/check",
   authenticate,
-  authorize("seller"),
+  requireApprovedSeller,
   (req, res) => {
     res.status(200).json({
       success: true,
@@ -100,7 +107,24 @@ app.get(
     });
   }
 );
-  // Not found middleware
+
+// User management routes
+app.use(
+  "/api/v1/users",
+  createUserRoutes(authenticate)
+);
+
+// Admin user management routes
+app.use(
+  "/api/v1/admin/users",
+  createAdminUserRoutes(authenticate)
+);
+app.use(
+  "/api/v1/admin/sellers",
+  createAdminSellerRoutes(authenticate)
+);
+
+  //404 Not found middleware
   app.use((req, res) => {
     res.status(404).json({
       success: false,

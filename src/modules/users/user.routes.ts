@@ -1,0 +1,47 @@
+import { Router } from "express";
+import type { RequestHandler } from "express";
+
+import { UserController } from "./user.controller.js";
+import { authorize } from "../../middlewares/authorize.js";
+
+export const createUserRoutes = (
+  authenticate: RequestHandler
+) => {
+  const router = Router();
+
+  router.get(
+    "/me",
+    authenticate,
+    UserController.getMyProfile
+  );
+
+  router.patch(
+    "/me",
+    authenticate,
+    UserController.updateMyProfile
+  );
+
+  return router;
+};
+
+export const createAdminUserRoutes = (authenticate: RequestHandler) => {
+  const router = Router();
+  router.use(authenticate, authorize("admin"));
+
+  router.get("/", UserController.getAllUsers);
+  router.get("/:id", UserController.getUserDetails);
+  router.patch("/:id/ban", UserController.setBan);
+
+  return router;
+};
+
+export const createAdminSellerRoutes = (authenticate: RequestHandler) => {
+  const router = Router();
+  router.use(authenticate, authorize("admin"));
+
+  router.get("/", UserController.getAllSellers);
+  router.get("/:id", UserController.getSellerDetails);
+  router.patch("/:id/suspension", UserController.setSellerSuspension);
+
+  return router;
+};
