@@ -121,6 +121,7 @@ async function main() {
     await admin.login("admin@example.com", a!);
     await buyer.login("buyer1@example.com", b!);
     await seller.login("seller1@example.com", s!);
+    await new Promise(resolve => setTimeout(resolve, 11000));
     await other.login("seller2@example.com", t!);
     status(await admin.request("GET", "/api/v1/admin/check"), 200);
     status(await seller.request("GET", "/api/v1/seller/check"), 200);
