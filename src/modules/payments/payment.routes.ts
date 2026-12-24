@@ -1,9 +1,11 @@
-import { Router } from "express";
+import { Router, urlencoded } from "express";
 import type { Request, Response, RequestHandler } from "express";
 import { z } from "zod";
 import type { AuthenticatedUser } from "../../types/auth.js";
 import { authorize, requireApprovedSeller } from "../../middlewares/authorize.js";
 import { StripePaymentGateway } from "../../integrations/payments/stripe.provider.js";
+import { env } from "../../config/env.js";
+import { getSslIpnSettings, matchSslIpnToken, parseSslIpn } from "../../config/sslcommerz-ipn.js";
 import { PaymentError } from "./payment.types.js";
 import { PaymentService } from "./payment.service.js";
 import { actionSchema, initiateSchema, orderIdSchema, paymentQuerySchema } from "./payment.validation.js";
@@ -54,6 +56,44 @@ export const stripeWebhookHandler: RequestHandler = async (req, res) => {
   }
 };
 
+// In-memory concurrency fence. In staging, also rate-limit at the reverse
+// proxy and redact callback URLs in access logs. Never log token or form.
+const sslInFlight = new Set<string>();
+const sslIpnHandler: RequestHandler = async (req, res) => {
+  if (!req.is("application/x-www-form-urlencoded")) {
+    res.status(415).json({ received: false }); return;
+  }
+  let settings: ReturnType<typeof getSslIpnSettings>;
+  try {
+    if (env.NODE_ENV !== "development" || env.DB_NAME !== "zoorca_dev") throw new Error("Sandbox only");
+    settings = getSslIpnSettings();
+  } catch { res.status(503).json({ received: false }); return; }
+  if (!settings) { res.status(503).json({ received: false }); return; }
+  const attemptId = req.params.attemptId;
+  if (typeof attemptId !== "string" || !matchSslIpnToken(settings.secret, attemptId, req.params.token)) {
+    res.status(401).json({ received: false }); return;
+  }
+  const body = req.body as Record<string, unknown> | undefined;
+  if (!body || body.tran_id !== attemptId) { res.status(400).json({ received: false }); return; }
+  if (["FAILED", "CANCELLED", "EXPIRED", "UNATTEMPTED"].some(status => status === body.status)) {
+    // Acknowledge non-capture notifications without changing ANY order state.
+    res.json({ received: true }); return;
+  }
+  const parsed = parseSslIpn(body, attemptId);
+  if (!parsed) { res.status(400).json({ received: false }); return; }
+  if (sslInFlight.size >= 8 || sslInFlight.has(attemptId)) {
+    res.status(503).json({ received: false }); return;
+  }
+  sslInFlight.add(attemptId);
+  try {
+    await PaymentService.sslIpn(parsed);
+    res.json({ received: true });
+  } catch (error) {
+    // No raw request, checkout URL, secret, validation ID or payment data.
+    res.status(error instanceof PaymentError && error.status === 400 ? 400 : 503).json({ received: false });
+  } finally { sslInFlight.delete(attemptId); }
+};
+
 export const createPaymentRoutes = (authenticate: RequestHandler) => {
   const router = Router();
   router.use(noCache);
@@ -61,6 +101,15 @@ export const createPaymentRoutes = (authenticate: RequestHandler) => {
   router.get("/result", (_req, res) => {
     res.json({ success: true, message: "Return to your application and check verified order/payment status. This redirect is not proof of payment." });
   });
+  // SSLCOMMERZ can return with a browser POST. Ignore the body and query
+  // entirely. This local sandbox return is NEVER a settlement endpoint.
+  const sslReturn: RequestHandler = (_req, res) => {
+    res.json({ success: true, message: "Sandbox return received. Check the authenticated payment status. This redirect is not proof of payment." });
+  };
+  router.get("/sslcommerz/result", sslReturn);
+  router.post("/sslcommerz/result", urlencoded({ extended: false, limit: "32kb", parameterLimit: 80 }), sslReturn);
+  router.post("/webhooks/sslcommerz/:attemptId/:token",
+    urlencoded({ extended: false, limit: "32kb", parameterLimit: 80 }), sslIpnHandler);
   router.use(authenticate);
   router.get("/me", authorize("buyer", "seller"), run(async (req, res) => {
     res.json({ success: true, ...await PaymentService.list(user(res).id, "buyer", parse(paymentQuerySchema, req.query)) });
@@ -69,8 +118,8 @@ export const createPaymentRoutes = (authenticate: RequestHandler) => {
     res.json({ success: true, ...await PaymentService.list(user(res).id, "seller", parse(paymentQuerySchema, req.query)) });
   }));
   router.post("/:orderId/initiate", authorize("buyer", "seller"), run(async (req, res) => {
-    parse(initiateSchema, req.body);
-    res.json({ success: true, ...await PaymentService.initiate(user(res).id, orderId(req)) });
+    const { method } = parse(initiateSchema, req.body);
+    res.json({ success: true, ...await PaymentService.initiate(user(res).id, orderId(req), method) });
   }));
   router.post("/:orderId/reconcile", authorize("buyer", "seller", "admin"), run(async (req, res) => {
     parse(actionSchema, req.body);

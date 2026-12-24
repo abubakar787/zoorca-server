@@ -6,6 +6,7 @@ import { classifyEvidence } from "../modules/payments/payment.types.js";
 import type { PaymentDocument } from "../modules/payments/payment.types.js";
 import type { GatewayEvidence } from "../integrations/payments/payment.interface.js";
 import { safeStripeCheckoutUrl } from "../integrations/payments/stripe.provider.js";
+import { canStartProviderCreation, isSupportedSslAmount } from "../modules/payments/payment-provider.policy.js";
 import { initiateSchema } from "../modules/payments/payment.validation.js";
 
 const now = new Date();
@@ -56,12 +57,33 @@ check("Only verified terminal unpaid expiry may release", () => {
 check("Client payment amount, payment state and unsupported gateway rejected", () => {
   assert.equal(initiateSchema.safeParse({ method: "stripe", amount: 1 }).success, false);
   assert.equal(initiateSchema.safeParse({ method: "stripe", status: "paid" }).success, false);
-  assert.equal(initiateSchema.safeParse({ method: "sslcommerz" }).success, false);
+  assert.equal(initiateSchema.safeParse({ method: "sslcommerz", amount: 1 }).success, false);
+  assert.equal(initiateSchema.safeParse({ method: "sslcommerz" }).success, true);
+  assert.equal(initiateSchema.safeParse({ method: "bkash" }).success, false);
   assert.equal(initiateSchema.safeParse({ method: "stripe" }).success, true);
 });
 check("Only trusted HTTPS Stripe checkout URL returned", () => {
   assert.ok(safeStripeCheckoutUrl("https://checkout.stripe.com/c/pay/cs_test_fixture"));
   assert.equal(safeStripeCheckoutUrl("https://checkout.stripe.com.evil.example/pay"), null);
   assert.equal(safeStripeCheckoutUrl("http://checkout.stripe.com/pay"), null);
+});
+check("Only newly committed SSL attempt can create a provider session", () => {
+  const deadline = new Date(now.getTime() + 60000);
+  assert.equal(canStartProviderCreation("sslcommerz", true, deadline, now), true);
+  assert.equal(canStartProviderCreation("sslcommerz", false, deadline, now), false);
+  assert.equal(canStartProviderCreation("stripe", false, deadline, now), true);
+  assert.equal(canStartProviderCreation("sslcommerz", true, now, now), false);
+});
+check("SSL amount is exact minor unit and inside provider limits", () => {
+  for (const a of [1000, 150025, 50_000_000]) assert.equal(isSupportedSslAmount(a), true);
+  for (const a of [999, 50_000_001, 1000.5, NaN]) assert.equal(isSupportedSslAmount(a), false);
+});
+check("SSL capture obeys same identity and amount fence", () => {
+  const ssl = { ...p, provider: "sslcommerz" as const, gatewayCheckoutId: "ssl_session" };
+  const capture = { ...verified, provider: "sslcommerz" as const, sessionId: "ssl_session" };
+  assert.equal(classifyEvidence(ssl, capture), "paid");
+  assert.equal(classifyEvidence(ssl, { ...capture, amountMinor: 1 }), "mismatch");
+  assert.equal(classifyEvidence(ssl, { ...capture, captured: false }), "uncertain");
+  assert.equal(classifyEvidence(ssl, verified), "mismatch");
 });
 console.log("ALL " + passed + " OFFLINE PAYMENT VALIDATION CHECKS PASSED");

@@ -1,15 +1,21 @@
 import { ObjectId } from "mongodb";
 import type { ClientSession, Filter } from "mongodb";
 import { getPaymentConfig } from "../../config/payment-env.js";
+import { getSslCommerzConfig } from "../../config/sslcommerz-env.js";
+import { SslCommerzPaymentGateway, sslAmountMinor } from "../../integrations/payments/sslcommerz.provider.js";
+import { getSslIpnSettings, makeSslIpnUrl } from "../../config/sslcommerz-ipn.js";
+import type { SslIpnNotification } from "../../config/sslcommerz-ipn.js";
+import { env } from "../../config/env.js";
 import { lockActiveCategory, CategoryError } from "../categories/category.service.js";
 import { orderCollection } from "../orders/order.service.js";
 import type { OrderDocument } from "../orders/order.service.js";
-import type { GatewayEvidence, PaymentGateway, PaymentRequest } from "../../integrations/payments/payment.interface.js";
+import type { GatewayEvidence, PaymentGateway, PaymentProviderName, PaymentRequest } from "../../integrations/payments/payment.interface.js";
 import { StripePaymentGateway } from "../../integrations/payments/stripe.provider.js";
 import { PaymentError, classifyEvidence } from "./payment.types.js";
 import type { PaymentDocument } from "./payment.types.js";
 import { database, payments, transact, ensurePaymentIndexes } from "./payment.repository.js";
 import type { PaymentQuery } from "./payment.validation.js";
+import { canStartProviderCreation, isSupportedSslAmount } from "./payment-provider.policy.js";
 
 type Role = "buyer" | "seller" | "admin";
 type User = { _id: ObjectId | string; role: Role; sellerStatus?: string; sellerSuspended?: boolean; isBanned?: boolean };
@@ -55,9 +61,25 @@ const notice = async (p: PaymentDocument, recipient: string, type: string, title
     createdAt: new Date(),
   }, { session });
 };
-const gateway = (): PaymentGateway => {
-  try { return new StripePaymentGateway(); }
-  catch { throw new PaymentError(503, "Stripe sandbox is not configured"); }
+const gateway = (provider: PaymentProviderName): PaymentGateway => {
+  try {
+    if (provider === "stripe") return new StripePaymentGateway();
+    if (provider === "sslcommerz") {
+      if (env.NODE_ENV !== "development" || env.DB_NAME !== "zoorca_dev") throw new Error("Sandbox only");
+      const settings = getSslIpnSettings();
+      const publicBase = settings?.base;
+      return new SslCommerzPaymentGateway(getSslCommerzConfig(), fetch,
+        settings && publicBase ? attemptId => makeSslIpnUrl(publicBase, settings.secret, attemptId) : undefined);
+    }
+    throw new Error("Unsupported payment provider");
+  } catch { throw new PaymentError(503, "Sandbox payment provider is not configured"); }
+};
+
+// Separate SSL return route: it accepts a browser POST, never marks paid.
+// Phase 2 is localhost-only, intentionally not a public IPN listener.
+const paymentResultUrl = (provider: PaymentProviderName) => {
+  if (provider === "stripe") return new URL(getPaymentConfig().PAYMENT_RESULT_URL);
+  return new URL("http://localhost:5000/api/v1/payments/sslcommerz/result");
 };
 const orderFor = async (actorId: string, role: Role, orderId: string, session?: ClientSession) => {
   const admin = role === "admin";
@@ -69,15 +91,18 @@ const orderFor = async (actorId: string, role: Role, orderId: string, session?: 
 
 // Stage 1: acquire an order payment claim BEFORE calling the provider.
 // A cancellation/expiry request cannot win once the attempt has been claimed.
-const claim = async (actorId: string, orderId: string) => {
-  const config = getPaymentConfig();
-  const resultUrl = new URL(config.PAYMENT_RESULT_URL);
+const claim = async (actorId: string, orderId: string, provider: PaymentProviderName) => {
+  const resultUrl = paymentResultUrl(provider);
   await ensurePaymentIndexes();
   return transact(async session => {
     const order = await orderFor(actorId, "buyer", orderId, session);
     if (order.paymentAttemptId) {
       const existing = await payments().findOne({ _id: order.paymentAttemptId, orderId: order._id }, { session });
-      if (!existing || existing.provider !== "stripe") throw new PaymentError(409, "Payment attempt requires reconciliation");
+      if (!existing) throw new PaymentError(409, "Payment attempt requires reconciliation");
+      if (existing.provider !== provider) throw new PaymentError(409, "Another payment provider is already claimed for this order");
+      // SSL has no verified session-creation idempotency. An existing claim
+      // must never be permitted to issue a second create request.
+      if (provider === "sslcommerz") return { payment: existing, isNew: false };
       if (!existing.gatewayCheckoutId && !["paid", "expired"].includes(existing.status)) {
         // An ambiguous creation may be retried with its original key only if
         // the reserved order is still eligible. Otherwise retain the claim.
@@ -96,13 +121,16 @@ const claim = async (actorId: string, orderId: string) => {
           throw error;
         }
       }
-      return existing;
+      return { payment: existing, isNew: false };
     }
     const now = new Date();
     if (order.status !== "pending" || order.paymentStatus !== "pending" || order.paymentId !== null ||
       order.paidAt !== null || order.reservationExpiry <= now) throw new PaymentError(409, "Order is not payable");
     if (!Number.isSafeInteger(order.amountMinor) || order.amountMinor <= 0 || order.currency !== "BDT") {
       throw new PaymentError(409, "Invalid stored payment amount");
+    }
+    if (provider === "sslcommerz" && !isSupportedSslAmount(order.amountMinor)) {
+      throw new PaymentError(409, "SSLCOMMERZ sandbox requires BDT 10 to 500000");
     }
     const listing = await listings().findOne({
       _id: order.listingId, sellerId: order.sellerId, status: "active", isArchived: false,
@@ -129,7 +157,7 @@ const claim = async (actorId: string, orderId: string) => {
     const p: PaymentDocument = {
       _id, transactionId: "ZCP-" + _id.toHexString().toUpperCase(),
       orderId: order._id, buyerId: order.buyerId, sellerId: order.sellerId,
-      provider: "stripe", amountMinor: order.amountMinor, currency: "BDT",
+      provider, amountMinor: order.amountMinor, currency: "BDT",
       status: "creating", paidEver: false, gatewayCheckoutId: null, gatewayPaymentId: null,
       productTitle: order.listingSnapshot.title, successUrl: url("success"), cancelUrl: url("cancel"),
       expiresAt, createDeadline: new Date(now.getTime() + 5 * 60_000),
@@ -146,7 +174,9 @@ const claim = async (actorId: string, orderId: string) => {
     if (!extended.matchedCount) throw new PaymentError(409, "Reservation changed; reload");
     await payments().insertOne(p, { session });
     await audit(p, "claim", session);
-    return p;
+    // withTransaction returns only the committed claim. A retried transaction
+    // that observes an already-claimed order receives isNew=false.
+    return { payment: p, isNew: true };
   });
 };
 
@@ -251,13 +281,19 @@ const expireOrder = async (p: PaymentDocument, e: GatewayEvidence, session: Clie
 const applyEvidence = async (e: GatewayEvidence, event?: EventRef) => {
   if (!e.attemptId || !ObjectId.isValid(e.attemptId)) return { outcome: "ignored" as Outcome, payment: undefined };
   await ensurePaymentIndexes();
-  const eventKey = event ? "stripe:" + event.eventId : null;
+  const eventKey = event ? e.provider + ":" + event.eventId : null;
   try {
     return await transact(async session => {
       const events = database().collection<{ _id: string; paymentId: ObjectId; eventType: string; receivedAt: Date }>("providerEvents");
       const p = await payments().findOne({ _id: oid(e.attemptId!) }, { session });
-      if (!p) return { outcome: "ignored" as Outcome, payment: undefined };
-      if (eventKey && await events.findOne({ _id: eventKey }, { session })) return { outcome: "replay" as Outcome, payment: p };
+      if (!p || p.provider !== e.provider) return { outcome: "ignored" as Outcome, payment: undefined };
+      if (eventKey) {
+        const seen = await events.findOne({ _id: eventKey }, { session });
+        if (seen) {
+          if (!seen.paymentId.equals(p._id)) throw new PaymentError(409, "Provider event identity conflict");
+          return { outcome: "replay" as Outcome, payment: p };
+        }
+      }
       const classification = classifyEvidence(p, e);
       let result: { outcome: Outcome; payment: PaymentDocument };
       if (classification === "mismatch") result = { outcome: "review_required", payment: await markReview(p, "gateway_identity_amount_or_currency_mismatch", session) };
@@ -282,12 +318,17 @@ const applyEvidence = async (e: GatewayEvidence, event?: EventRef) => {
         await payments().updateOne({ _id: p._id }, { $set: patch }, { session });
         result = { outcome: patch.status === "review_required" ? "review_required" : "pending", payment: { ...p, ...patch } };
       }
-      if (event && eventKey) await events.insertOne({ _id: eventKey, paymentId: p._id, eventType: event.eventType, receivedAt: new Date() }, { session });
+      // SSL notification may be retried after a temporary settlement conflict.
+      // Record its key only after a fully verified paid/replayed outcome.
+      if (event && eventKey && (e.provider === "stripe" || result.outcome === "paid" || result.outcome === "replay")) {
+        await events.insertOne({ _id: eventKey, paymentId: p._id, eventType: event.eventType, receivedAt: new Date() }, { session });
+      }
       return result;
     });
   } catch (error) {
     if (eventKey && (error as { code?: number })?.code === 11000 &&
-      await database().collection<{ _id: string }>("providerEvents").findOne({ _id: eventKey })) {
+      await database().collection<{ _id: string; paymentId: ObjectId }>("providerEvents")
+        .findOne({ _id: eventKey, paymentId: oid(e.attemptId!) })) {
       return { outcome: "replay" as Outcome, payment: await payments().findOne({ _id: oid(e.attemptId!) }) ?? undefined };
     }
     throw error;
@@ -298,14 +339,57 @@ const retrieve = async (adapter: PaymentGateway, sessionId: string) => {
   try { return await adapter.retrieve(sessionId); }
   catch { throw new PaymentError(503, "Provider verification unavailable; reservation remains protected"); }
 };
-const initiate = async (id: string, orderId: string) => {
-  const adapter = gateway(); // validate sandbox config before making any DB claim
-  const p = await claim(id, orderId);
+// SSL unverified capture evidence may have no transaction identity. Never
+// pass such evidence to another attempt or infer expiry. This path stays
+// scoped to the authenticated, already-bound payment.
+const reviewSslAttempt = async (p: PaymentDocument, reason: string) =>
+  transact(async session => {
+    const latest = await payments().findOne({ _id: p._id, provider: "sslcommerz", orderId: p.orderId }, { session });
+    if (!latest) throw new PaymentError(409, "Payment requires reconciliation");
+    if (latest.status === "paid" && p.status !== "paid") return latest;
+    return markReview(latest, reason, session);
+  });
+
+const verifySslAttempt = async (adapter: SslCommerzPaymentGateway, p: PaymentDocument) => {
+  if (!p.gatewayCheckoutId) throw new PaymentError(409, "SSLCOMMERZ session outcome unknown; reservation remains protected");
+  const evidence = await retrieve(adapter, p.gatewayCheckoutId);
+  // A normal unpaid provider read is NOT evidence that the session is terminal.
+  if (!evidence.captured) {
+    if (adapter.lastVerificationIssue === "awaiting_verified_provider_capture" &&
+        (p.status === "pending" || p.status === "creating")) {
+      const current = await payments().findOne({ _id: p._id, provider: "sslcommerz" });
+      if (!current) throw new PaymentError(409, "Payment requires reconciliation");
+      return { data: safe(current), outcome: current.status === "paid" ? "replay" : current.status === "review_required" ? "review_required" : "pending" };
+    }
+    const reviewed = await reviewSslAttempt(p, "sslcommerz_capture_not_verified");
+    return { data: safe(reviewed), outcome: "review_required" as const };
+  }
+  if (evidence.attemptId !== p._id.toHexString() || classifyEvidence(p, evidence) !== "paid") {
+    const reviewed = await reviewSslAttempt(p, "sslcommerz_capture_identity_mismatch");
+    return { data: safe(reviewed), outcome: "review_required" as const };
+  }
+  const result = await applyEvidence(evidence);
+  if (!result.payment) throw new PaymentError(409, "Payment requires reconciliation");
+  return { data: safe(result.payment), outcome: result.outcome };
+};
+
+const initiate = async (id: string, orderId: string, provider: PaymentProviderName = "stripe") => {
+  const adapter = gateway(provider); // validate sandbox config before making any DB claim
+  const { payment: p, isNew } = await claim(id, orderId, provider);
   if (p.status === "paid" || p.status === "expired") return { data: safe(p), checkoutUrl: null };
+  if (adapter instanceof SslCommerzPaymentGateway && !isNew) {
+    if (!p.gatewayCheckoutId) {
+      throw new PaymentError(409, "Existing SSLCOMMERZ attempt needs reconciliation; no duplicate session will be created");
+    }
+    const result = await verifySslAttempt(adapter, p);
+    // Do not persist sensitive hosted URLs or infer that an unknown session
+    // may still be payable. The buyer can keep the original checkout tab.
+    return { data: result.data, checkoutUrl: null };
+  }
   let evidence: GatewayEvidence;
   if (p.gatewayCheckoutId) evidence = await retrieve(adapter, p.gatewayCheckoutId);
   else {
-    if (Date.now() >= p.createDeadline.getTime()) {
+    if (!canStartProviderCreation(provider, isNew, p.createDeadline, new Date())) {
       await transact(async session => {
         const latest = await payments().findOne({ _id: p._id }, { session });
         if (latest && !latest.gatewayCheckoutId && latest.status !== "paid") await markReview(latest, "session_creation_outcome_unknown", session);
@@ -315,7 +399,11 @@ const initiate = async (id: string, orderId: string) => {
     try { evidence = await adapter.create(requestFor(p)); }
     catch {
       // Timeouts are ambiguous: the provider might have created a checkout.
-      // Retain claim; retry with the same attempt ID, not a fresh charge.
+      // Stripe can retry the same idempotency key; SSL must not issue another POST.
+      if (provider === "sslcommerz") {
+        await reviewSslAttempt(p, "sslcommerz_creation_outcome_unknown");
+        throw new PaymentError(503, "SSLCOMMERZ checkout creation uncertain; reservation remains protected");
+      }
       throw new PaymentError(503, "Checkout creation uncertain; retry the same order shortly");
     }
   }
@@ -336,11 +424,20 @@ const initiate = async (id: string, orderId: string) => {
   };
 };
 const reconcile = async (actorId: string, role: Role, orderId: string, action: "verify" | "cancel") => {
-  const adapter = gateway();
   const order = await orderFor(actorId, role, orderId);
   if (!order.paymentAttemptId) throw new PaymentError(409, "No payment attempt; use the normal order cancellation route");
   const p = await payments().findOne({ _id: order.paymentAttemptId, orderId: order._id });
-  if (!p || !p.gatewayCheckoutId) throw new PaymentError(409, "Provider session not known; retry initiation or request reconciliation");
+  if (!p || !p.gatewayCheckoutId) throw new PaymentError(409, "Provider session not known; reservation remains protected");
+  const adapter = gateway(p.provider);
+  if (adapter instanceof SslCommerzPaymentGateway) {
+    // A cancellation request is also a read-only verification for SSL;
+    // never cancel or release an item without proven terminal unpaid state.
+    const result = await verifySslAttempt(adapter, p);
+    if (action === "cancel" && result.data.status !== "paid") {
+      throw new PaymentError(409, "SSLCOMMERZ cancellation not verified; reservation remains protected");
+    }
+    return result;
+  }
   let evidence = await retrieve(adapter, p.gatewayCheckoutId);
   if (action === "cancel" && classifyEvidence(p, evidence) === "pending") {
     try { evidence = await adapter.expire(p.gatewayCheckoutId); }
@@ -352,9 +449,42 @@ const reconcile = async (actorId: string, role: Role, orderId: string, action: "
   return { data: safe(result.payment), outcome: result.outcome };
 };
 const webhook = async (sessionId: string, event: EventRef) => {
-  const adapter = gateway();
+  const adapter = gateway("stripe");
   const evidence = await retrieve(adapter, sessionId);
   return (await applyEvidence(evidence, event)).outcome;
+};
+
+// Call only from the token-authenticated, bounded IPN HTTP handler. The
+// submitted form is a notification hint, never settlement authority.
+const sslIpn = async (notification: SslIpnNotification) => {
+  const adapter = gateway("sslcommerz");
+  if (!(adapter instanceof SslCommerzPaymentGateway)) throw new PaymentError(503, "Sandbox unavailable");
+  const config = getSslCommerzConfig();
+  if (notification.storeId !== config.storeId) throw new PaymentError(400, "IPN store mismatch");
+  const p = await payments().findOne({ _id: oid(notification.tranId), provider: "sslcommerz" });
+  if (!p) throw new PaymentError(400, "IPN attempt not recognized");
+  if (p.orderId.toHexString() !== notification.orderId || p.amountMinor !== sslAmountMinor(notification.amount) ||
+      p.currency !== notification.currency || (p.gatewayPaymentId && p.gatewayPaymentId !== notification.bankId)) {
+    throw new PaymentError(400, "IPN identity or amount mismatch");
+  }
+  if (!p.gatewayCheckoutId) throw new PaymentError(503, "Provider checkout not bound; retry notification");
+  const eventKey = "sslcommerz:" + notification.validationId;
+  const seen = await database().collection<{ _id: string; paymentId: ObjectId }>("providerEvents")
+    .findOne({ _id: eventKey, paymentId: p._id });
+  if (seen && p.status === "paid" && p.gatewayPaymentId === notification.bankId) return "replay";
+  const evidence = await retrieve(adapter, p.gatewayCheckoutId);
+  if (!evidence.captured) throw new PaymentError(503, "IPN capture unverified; reservation retained");
+  if (adapter.lastVerifiedValidationId !== notification.validationId ||
+      evidence.gatewayPaymentId !== notification.bankId || classifyEvidence(p, evidence) !== "paid") {
+    throw new PaymentError(400, "IPN provider evidence mismatch");
+  }
+  const result = await applyEvidence(evidence, {
+    eventId: notification.validationId, eventType: "sslcommerz.capture",
+  });
+  if (result.payment?.status !== "paid" || !["paid", "replay"].includes(result.outcome)) {
+    throw new PaymentError(503, "IPN settlement requires reconciliation");
+  }
+  return result.outcome;
 };
 
 const list = async (id: string, scope: "buyer" | "seller" | "admin", query: PaymentQuery) => {
@@ -375,4 +505,4 @@ const list = async (id: string, scope: "buyer" | "seller" | "admin", query: Paym
   const total = r?.counts[0]?.total ?? 0;
   return { data: (r?.rows ?? []).map(safe), meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
 };
-export const PaymentService = { initiate, reconcile, webhook, list };
+export const PaymentService = { initiate, reconcile, webhook, sslIpn, list };

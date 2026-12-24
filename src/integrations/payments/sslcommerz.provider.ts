@@ -99,9 +99,14 @@ export class SslCommerzPaymentGateway implements PaymentGateway {
   private diagnostic = "not_checked";
   // Diagnostic only; never use this string to make payment or order decisions.
   get lastVerificationIssue(): string { return this.diagnostic; }
+  private verifiedValidationId: string | null = null;
+  // Only available after BOTH authenticated provider reads confirm capture.
+  // Never return this value to browser clients or log it.
+  get lastVerifiedValidationId(): string | null { return this.verifiedValidationId; }
 
   constructor(private readonly config: SslCommerzConfig,
-    private readonly transport: Transport = fetch) {}
+    private readonly transport: Transport = fetch,
+    private readonly ipnUrlForAttempt?: (attemptId: string) => string) {}
 
   // A successful response opens a session, NOT a paid order.
   // No automatic POST retry: SSLCOMMERZ idempotency has not been established.
@@ -131,6 +136,15 @@ export class SslCommerzPaymentGateway implements PaymentGateway {
       value_a: input.attemptId, value_b: input.orderId,
     });
 
+    if (this.ipnUrlForAttempt) {
+      const ipnUrl = this.ipnUrlForAttempt(input.attemptId);
+      const target = new URL(ipnUrl);
+      if (target.protocol !== "https:" || target.username || target.password ||
+          target.search || target.hash || ipnUrl.length > 255) {
+        throw new Error("Invalid sandbox IPN destination");
+      }
+      fields.set("ipn_url", ipnUrl);
+    }
     const body = await this.request(INIT, fields);
     const sessionId = safeId(body.sessionkey);
     const checkoutUrl = safeSslCheckoutUrl(body.GatewayPageURL);
@@ -146,6 +160,7 @@ export class SslCommerzPaymentGateway implements PaymentGateway {
   }
 
   async retrieve(sessionId: string): Promise<GatewayEvidence> {
+    this.verifiedValidationId = null;
     if (!safeId(sessionId)) throw new Error("Invalid sandbox session identifier");
     this.diagnostic = "query_unavailable";
     const query = await this.request(QUERY, undefined, { sessionkey: sessionId });
@@ -166,6 +181,7 @@ export class SslCommerzPaymentGateway implements PaymentGateway {
       const failed = Object.entries(sslCaptureChecks(sessionId, query, validation))
         .filter(([, passed]) => !passed).map(([name]) => name);
       this.diagnostic = evidence.captured ? "capture_verified" : "validation_checks_failed: " + failed.join(", ");
+      if (evidence.captured) this.verifiedValidationId = valId;
       return evidence;
     }
     this.diagnostic = "awaiting_verified_provider_capture";

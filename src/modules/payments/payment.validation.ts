@@ -1,6 +1,6 @@
 import { z } from "zod";
 export const orderIdSchema = z.string().regex(/^[a-fA-F0-9]{24}$/);
-export const initiateSchema = z.strictObject({ method: z.literal("stripe") });
+export const initiateSchema = z.strictObject({ method: z.enum(["stripe", "sslcommerz"]) });
 export const actionSchema = z.strictObject({}).optional();
 export const paymentQuerySchema = z.strictObject({
   status: z.enum(["creating", "pending", "paid", "expired", "review_required"]).optional(),
