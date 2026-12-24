@@ -34,6 +34,10 @@ import {
   createAdminSellerRoutes,
 } from "./modules/users/user.routes.js";
 
+import {
+  createPublicProductUpdateRoutes,
+  createAdminProductUpdateRoutes,
+} from "./modules/product-updates/product-update.routes.js";
 // ==================================================
 // Media Upload Module
 // ==================================================
@@ -369,9 +373,18 @@ export const createApp = (auth: Auth) => {
     "/api/v1/admin/transactions",
     createAdminTransactionRoutes(authenticate)
   );
+  app.use(
+  "/api/v1/product-updates",
+  createPublicProductUpdateRoutes()
+);
+
+app.use(
+  "/api/v1/admin/product-updates",
+  createAdminProductUpdateRoutes(authenticate)
+);
 
   // ================================================
-  // 15. Not Found Middleware
+  // 15.404 Not Found Middleware
   // ================================================
 
   // Must appear after all registered API routes.
