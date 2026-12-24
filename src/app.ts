@@ -56,7 +56,7 @@ import {
 // ==================================================
 // Category Management Module
 // ==================================================
-
+import { createAiRoutes } from "./modules/ai/ai.routes.js";
 import {
   createCategoryRoutes,
   createAdminCategoryRoutes,
@@ -161,7 +161,7 @@ export const createApp = (auth: Auth) => {
   // Keep this AFTER the Stripe webhook route.
   app.use(express.json({ limit: "1mb" }));
 
-
+app.use("/api/v1/ai", createAiRoutes());
 app.use("/api/v1/analytics", createAnalyticsRoutes(authenticate));
   app.use("/api/v1/notifications", createNotificationRoutes(authenticate));
   // ================================================
