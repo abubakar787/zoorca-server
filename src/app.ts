@@ -1,16 +1,32 @@
+
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { toNodeHandler } from "better-auth/node";
 
+// ==================================================
+// Configuration
+// ==================================================
+
 import { env } from "./config/env.js";
 import { isDatabaseConnected } from "./config/database.js";
-import { errorHandler } from "./middlewares/errorHandler.js";
+
+// ==================================================
+// Authentication and Middlewares
+// ==================================================
 
 import type { Auth } from "./lib/auth.js";
 
+import { errorHandler } from "./middlewares/errorHandler.js";
 import { createAuthenticate } from "./middlewares/authenticate.js";
-import { authorize, requireApprovedSeller } from "./middlewares/authorize.js";
+import {
+  authorize,
+  requireApprovedSeller,
+} from "./middlewares/authorize.js";
+
+// ==================================================
+// User Management Module
+// ==================================================
 
 import {
   createUserRoutes,
@@ -18,15 +34,79 @@ import {
   createAdminSellerRoutes,
 } from "./modules/users/user.routes.js";
 
+// ==================================================
+// Media Upload Module
+// ==================================================
+
+import { createMediaRoutes } from "./modules/media/media.routes.js";
+
+// ==================================================
+// Seller Application Module
+// ==================================================
+
+import {
+  createSellerApplicationRoutes,
+  createAdminSellerApplicationRoutes,
+} from "./modules/seller-applications/seller-application.routes.js";
+
+// ==================================================
+// Category Management Module
+// ==================================================
+
+import {
+  createCategoryRoutes,
+  createAdminCategoryRoutes,
+} from "./modules/categories/category.routes.js";
+
+// ==================================================
+// Product Listing Module
+// ==================================================
+
+import {
+  createPublicListingRoutes,
+  createPublicSellerStoreRoutes,
+  createSellerListingRoutes,
+  createAdminListingRoutes,
+} from "./modules/listings/listing.routes.js";
+
+// ==================================================
+// Order Management Module
+// ==================================================
+
+import {
+  createOrderRoutes,
+  createSellerSalesRoutes,
+  createAdminOrderRoutes,
+} from "./modules/orders/order.routes.js";
+
+// ==================================================
+// Payment Management Module
+// ==================================================
+
+import {
+  stripeWebhookHandler,
+  createPaymentRoutes,
+  createAdminTransactionRoutes,
+} from "./modules/payments/payment.routes.js";
+
+// ==================================================
+// Express Application Factory
+// ==================================================
 
 export const createApp = (auth: Auth) => {
   const app = express();
 
+  // Reusable authentication middleware
   const authenticate = createAuthenticate(auth);
 
-  // Global middlewares
+  // ================================================
+  // 1. Global Security Middlewares
+  // ================================================
+
+  // Adds HTTP security headers
   app.use(helmet());
 
+  // Allows requests from the configured frontend
   app.use(
     cors({
       origin: env.CLIENT_URL,
@@ -34,22 +114,58 @@ export const createApp = (auth: Auth) => {
     })
   );
 
-  // Better Auth routes
+  // ================================================
+  // 2. Better Auth Routes
+  // ================================================
+
+  // Better Auth handles its own request processing.
+  // Register before the global JSON body parser.
   app.all("/api/auth/*splat", toNodeHandler(auth));
 
-  // Body parser
+  // ================================================
+  // 3. Stripe Webhook
+  // ================================================
+
+  // IMPORTANT:
+  // This route MUST appear before express.json().
+  //
+  // Stripe requires the original raw request body
+  // to securely verify webhook signatures.
+  //
+  // Do not attach user authentication middleware.
+  // Stripe webhook authentication uses its signature.
+
+  app.post(
+    "/api/v1/payments/webhooks/stripe",
+    express.raw({
+      type: "application/json",
+      limit: "256kb",
+    }),
+    stripeWebhookHandler
+  );
+
+  // ================================================
+  // 4. Global Body Parser
+  // ================================================
+
+  // Parse JSON requests for remaining API routes.
+  // Keep this AFTER the Stripe webhook route.
   app.use(express.json({ limit: "1mb" }));
 
-  // Root route
-  app.get("/", (req, res) => {
+  // ================================================
+  // 5. System and Health Check Routes
+  // ================================================
+
+  // API welcome route
+  app.get("/", (_req, res) => {
     res.status(200).json({
       success: true,
       message: "Welcome to Zoorca Fashion & Footwear API",
     });
   });
 
-  // Health check
-  app.get("/api/health", (req, res) => {
+  // Check whether the server is running
+  app.get("/api/health", (_req, res) => {
     res.status(200).json({
       success: true,
       status: "healthy",
@@ -57,8 +173,8 @@ export const createApp = (auth: Auth) => {
     });
   });
 
-  // Database readiness
-  app.get("/api/ready", (req, res) => {
+  // Check database connection readiness
+  app.get("/api/ready", (_req, res) => {
     const connected = isDatabaseConnected();
 
     res.status(connected ? 200 : 503).json({
@@ -67,72 +183,212 @@ export const createApp = (auth: Auth) => {
     });
   });
 
-  // API version
-  app.get("/api/v1", (req, res) => {
+  // API version information
+  app.get("/api/v1", (_req, res) => {
     res.status(200).json({
       success: true,
       message: "Zoorca API Version 1",
     });
   });
-// Authenticated user route
-app.get("/api/v1/auth/me", authenticate, (req, res) => {
-  res.status(200).json({
-    success: true,
-    user: res.locals.authUser,
+
+  // ================================================
+  // 6. Authentication and Role Check Routes
+  // ================================================
+
+  // Returns the currently authenticated user
+  app.get("/api/v1/auth/me", authenticate, (_req, res) => {
+    res.status(200).json({
+      success: true,
+      user: res.locals.authUser,
+    });
   });
-});
 
-// Seller-only route
-app.get(
-  "/api/v1/seller/check",
-  authenticate,
-  requireApprovedSeller,
-  (req, res) => {
-    res.status(200).json({
-      success: true,
-      message: "Seller access granted",
-    });
-  }
-);
+  // Only approved and active sellers can access
+  app.get(
+    "/api/v1/seller/check",
+    authenticate,
+    requireApprovedSeller,
+    (_req, res) => {
+      res.status(200).json({
+        success: true,
+        message: "Seller access granted",
+      });
+    }
+  );
 
-// Admin-only route
-app.get(
-  "/api/v1/admin/check",
-  authenticate,
-  authorize("admin"),
-  (req, res) => {
-    res.status(200).json({
-      success: true,
-      message: "Admin access granted",
-    });
-  }
-);
+  // Only administrators can access
+  app.get(
+    "/api/v1/admin/check",
+    authenticate,
+    authorize("admin"),
+    (_req, res) => {
+      res.status(200).json({
+        success: true,
+        message: "Admin access granted",
+      });
+    }
+  );
 
-// User management routes
-app.use(
-  "/api/v1/users",
-  createUserRoutes(authenticate)
-);
+  // ================================================
+  // 7. Public Routes
+  // ================================================
 
-// Admin user management routes
-app.use(
-  "/api/v1/admin/users",
-  createAdminUserRoutes(authenticate)
-);
-app.use(
-  "/api/v1/admin/sellers",
-  createAdminSellerRoutes(authenticate)
-);
+  // Public product categories
+  app.use(
+    "/api/v1/categories",
+    createCategoryRoutes()
+  );
 
-  //404 Not found middleware
-  app.use((req, res) => {
+  // Public product listings and search
+  app.use(
+    "/api/v1/listings",
+    createPublicListingRoutes()
+  );
+
+  // Public seller storefronts
+  app.use(
+    "/api/v1/sellers",
+    createPublicSellerStoreRoutes()
+  );
+
+  // ================================================
+  // 8. User Management Routes
+  // ================================================
+
+  // User profile and account management
+  app.use(
+    "/api/v1/users",
+    createUserRoutes(authenticate)
+  );
+
+  // ================================================
+  // 9. Media Upload Routes
+  // ================================================
+
+  // Profile, product and verification image uploads.
+  // Authentication and permission checks are handled
+  // inside the media module.
+  app.use(
+    "/api/v1/uploads",
+    createMediaRoutes(authenticate)
+  );
+
+  // ================================================
+  // 10. Seller Application Routes
+  // ================================================
+
+  // Buyers apply for seller approval
+  // and retrieve their application status.
+  app.use(
+    "/api/v1/seller-applications",
+    createSellerApplicationRoutes(authenticate)
+  );
+
+  // ================================================
+  // 11. Seller Management Routes
+  // ================================================
+
+  // Seller product listing management
+  app.use(
+    "/api/v1/seller/listings",
+    createSellerListingRoutes(authenticate)
+  );
+
+  // Seller sales and order management
+  app.use(
+    "/api/v1/seller/sales",
+    createSellerSalesRoutes(authenticate)
+  );
+
+  // ================================================
+  // 12. Order Management Routes
+  // ================================================
+
+  // Buyer checkout, purchases and order cancellation
+  app.use(
+    "/api/v1/orders",
+    createOrderRoutes(authenticate)
+  );
+
+  // ================================================
+  // 13. Payment Management Routes
+  // ================================================
+
+  // Payment initiation, reconciliation,
+  // cancellation and payment history.
+  //
+  // Payment-specific authentication is managed
+  // inside the payment router.
+  app.use(
+    "/api/v1/payments",
+    createPaymentRoutes(authenticate)
+  );
+
+  // ================================================
+  // 14. Admin Management Routes
+  // ================================================
+
+  // Admin user management
+  app.use(
+    "/api/v1/admin/users",
+    createAdminUserRoutes(authenticate)
+  );
+
+  // Admin seller management
+  app.use(
+    "/api/v1/admin/sellers",
+    createAdminSellerRoutes(authenticate)
+  );
+
+  // Admin seller application review and approval
+  app.use(
+    "/api/v1/admin/seller-applications",
+    createAdminSellerApplicationRoutes(authenticate)
+  );
+
+  // Admin category management
+  app.use(
+    "/api/v1/admin/categories",
+    createAdminCategoryRoutes(authenticate)
+  );
+
+  // Admin product listing moderation
+  app.use(
+    "/api/v1/admin/listings",
+    createAdminListingRoutes(authenticate)
+  );
+
+  // Admin order monitoring and management
+  app.use(
+    "/api/v1/admin/orders",
+    createAdminOrderRoutes(authenticate)
+  );
+
+  // Admin payment transaction management
+  app.use(
+    "/api/v1/admin/transactions",
+    createAdminTransactionRoutes(authenticate)
+  );
+
+  // ================================================
+  // 15. Not Found Middleware
+  // ================================================
+
+  // Must appear after all registered API routes.
+  // Handles requests to nonexistent endpoints.
+  app.use((_req, res) => {
     res.status(404).json({
       success: false,
       message: "Route not found",
     });
   });
 
-  // Global error handler
+  // ================================================
+  // 16. Global Error Handler
+  // ================================================
+
+  // Centralized error handling.
+  // Keep this as the last middleware.
   app.use(errorHandler);
 
   return app;
