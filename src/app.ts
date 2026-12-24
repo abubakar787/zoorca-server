@@ -27,7 +27,7 @@ import {
 // ==================================================
 // User Management Module
 // ==================================================
-
+import { createAnalyticsRoutes } from "./modules/analytics/analytics.routes.js";
 import {
   createUserRoutes,
   createAdminUserRoutes,
@@ -162,7 +162,7 @@ export const createApp = (auth: Auth) => {
   app.use(express.json({ limit: "1mb" }));
 
 
-
+app.use("/api/v1/analytics", createAnalyticsRoutes(authenticate));
   app.use("/api/v1/notifications", createNotificationRoutes(authenticate));
   // ================================================
   // 5. System and Health Check Routes
