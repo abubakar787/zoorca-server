@@ -6,10 +6,10 @@
     "rootDir": "./src",
     "outDir": "./dist",
     "strict": true,
-    "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "sourceMap": true,
+    "noEmitOnError": true,
     "types": ["node"]
   },
   "include": ["src/**/*.ts"],
