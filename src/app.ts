@@ -3,7 +3,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { toNodeHandler } from "better-auth/node";
-
+import { createNotificationRoutes } from "./modules/notifications/notification.routes.js";
 // ==================================================
 // Configuration
 // ==================================================
@@ -65,7 +65,7 @@ import {
 // ==================================================
 // Product Listing Module
 // ==================================================
-
+import { createWishlistRoutes } from "./modules/wishlist/wishlist.routes.js";
 import {
   createPublicListingRoutes,
   createPublicSellerStoreRoutes,
@@ -93,6 +93,11 @@ import {
   createAdminTransactionRoutes,
 } from "./modules/payments/payment.routes.js";
 
+import {
+  createReviewRoutes,
+  createPublicSellerReviewRoutes,
+  createAdminReviewRoutes,
+} from "./modules/reviews/review.routes.js";
 // ==================================================
 // Express Application Factory
 // ==================================================
@@ -156,10 +161,17 @@ export const createApp = (auth: Auth) => {
   // Keep this AFTER the Stripe webhook route.
   app.use(express.json({ limit: "1mb" }));
 
+
+
+  app.use("/api/v1/notifications", createNotificationRoutes(authenticate));
   // ================================================
   // 5. System and Health Check Routes
   // ================================================
+app.use("/api/v1/reviews", createReviewRoutes(authenticate));
 
+app.use("/api/v1/sellers", createPublicSellerReviewRoutes());
+
+app.use("/api/v1/admin/reviews", createAdminReviewRoutes(authenticate));
   // API welcome route
   app.get("/", (_req, res) => {
     res.status(200).json({
@@ -381,6 +393,10 @@ export const createApp = (auth: Auth) => {
 app.use(
   "/api/v1/admin/product-updates",
   createAdminProductUpdateRoutes(authenticate)
+);
+app.use(
+  "/api/v1/wishlist",
+  createWishlistRoutes(authenticate)
 );
 
   // ================================================
