@@ -19,4 +19,8 @@ const envSchema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32),
 });
 
-export const env = envSchema.parse(process.env);
+const parsedEnv = envSchema.safeParse(process.env);
+if (!parsedEnv.success) {
+  throw new Error("Invalid server configuration: " + parsedEnv.error.issues.map(issue => issue.path.join(".")).join(", "));
+}
+export const env = parsedEnv.data;

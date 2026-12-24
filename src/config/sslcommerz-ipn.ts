@@ -1,3 +1,4 @@
+import { isHostedDemo, httpsOrigin } from "./hosted-demo.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const oid = (value: unknown): value is string =>
@@ -36,6 +37,9 @@ export const getSslIpnSettings = () => {
   if (!secret && !publicUrl) return null;
   if (!hexSecret(secret)) throw new Error("Invalid sandbox SSLCOMMERZ_IPN_SECRET");
   const base = publicUrl ? sslIpnBase(publicUrl) : null;
+  if (isHostedDemo() && base && new URL(base).origin !== httpsOrigin(process.env.BETTER_AUTH_URL)) {
+    throw new Error("Hosted IPN URL must use the configured API origin");
+  }
   return { secret, base };
 };
 

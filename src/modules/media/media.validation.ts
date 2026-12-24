@@ -2,7 +2,7 @@ import sharp from "sharp";
 
 export type MediaPurpose = "profile" | "product" | "verification";
 
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = (process.env.VERCEL === "1" ? 4 : 5) * 1024 * 1024;
 const MAX_INPUT_PIXELS = 16_000_000;
 export const ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg", "image/png", "image/webp",
@@ -39,7 +39,7 @@ export const normalizeImage = async (
   buffer: Buffer, declaredType: string, purpose: MediaPurpose
 ): Promise<NormalizedImage> => {
   if (buffer.length === 0) throw new MediaError(400, "Image file is empty");
-  if (buffer.length > MAX_IMAGE_BYTES) throw new MediaError(413, "Image exceeds 5 MB");
+  if (buffer.length > MAX_IMAGE_BYTES) throw new MediaError(413, `Image exceeds ${MAX_IMAGE_BYTES / (1024 * 1024)} MB`);
   const detected = imageType(buffer);
   if (!detected || detected !== declaredType || !ALLOWED_IMAGE_TYPES.has(declaredType)) {
     throw new MediaError(415, "Only valid JPEG, PNG and WebP images are accepted");

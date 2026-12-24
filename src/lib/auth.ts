@@ -23,6 +23,9 @@ export const createAuth = () => {
   const db = client.db(env.DB_NAME);
   const google = readGoogleAuthConfig(process.env);
   const recovery = readPasswordRecoveryConfig(process.env, env.CLIENT_URL, env.NODE_ENV);
+  if (recovery && process.env.VERCEL === "1") {
+    throw new Error("Hosted password recovery requires a verified background delivery integration");
+  }
 
   // Only deliver reset links to existing credential users, never Google-only users.
   // Use the authenticated library-supplied identity, not any caller-supplied user ID.
@@ -137,6 +140,7 @@ export const createAuth = () => {
           void deliverRecovery(user, token).catch(() => {
             console.error("ZOORCA password reset email could not be sent.");
           });
+
         },
       } : {}),
     },

@@ -9,7 +9,9 @@ import { createNotificationRoutes } from "./modules/notifications/notification.r
 // ==================================================
 
 import { env } from "./config/env.js";
-import { isDatabaseConnected } from "./config/database.js";
+import { assertHostedDeployment } from "./config/hosted-demo.js";
+import { createAuth } from "./lib/auth.js";
+import { connectDB, isDatabaseConnected } from "./config/database.js";
 
 // ==================================================
 // Authentication and Middlewares
@@ -422,3 +424,32 @@ app.use(
 
   return app;
 };
+
+// One shared initialization per warm process. Vercel's entrypoint imports this
+// default Express application; local scripts retain createApp(auth).
+let runtimeApp: Promise<ReturnType<typeof createApp>> | undefined;
+export const getRuntimeApp = () => {
+  if (!runtimeApp) {
+    runtimeApp = (async () => {
+      assertHostedDeployment();
+      await connectDB();
+      return createApp(createAuth());
+    })().catch(error => {
+      runtimeApp = undefined;
+      throw error;
+    });
+  }
+  return runtimeApp;
+};
+const hostedApp = express();
+hostedApp.disable("x-powered-by");
+hostedApp.use(async (req, res, next) => {
+  try {
+    const app = await getRuntimeApp();
+    app(req, res, next);
+  } catch {
+    console.error("ZOORCA server initialization failed");
+    if (!res.headersSent) res.status(503).json({ success: false, message: "Service temporarily unavailable" });
+  }
+});
+export default hostedApp;

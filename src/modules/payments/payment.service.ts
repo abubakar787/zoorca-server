@@ -6,6 +6,7 @@ import { SslCommerzPaymentGateway, sslAmountMinor } from "../../integrations/pay
 import { getSslIpnSettings, makeSslIpnUrl } from "../../config/sslcommerz-ipn.js";
 import type { SslIpnNotification } from "../../config/sslcommerz-ipn.js";
 import { env } from "../../config/env.js";
+import { sandboxPaymentsAllowed, isHostedDemo } from "../../config/hosted-demo.js";
 import { lockActiveCategory, CategoryError } from "../categories/category.service.js";
 import { orderCollection } from "../orders/order.service.js";
 import type { OrderDocument } from "../orders/order.service.js";
@@ -34,7 +35,8 @@ const safe = (p: PaymentDocument) => ({
   id: p._id.toHexString(), transactionId: p.transactionId, orderId: p.orderId.toHexString(),
   provider: p.provider, amount: p.amountMinor / 100, currency: p.currency,
   status: p.status, createdAt: p.createdAt, paidAt: p.paidAt, expiresAt: p.expiresAt,
-  verifiedAt: p.verifiedAt, requiresReview: !!p.reviewReason,
+  verifiedAt: p.verifiedAt, requiresReview: !!p.reviewReason || p.refund?.status === "review_required",
+  ...(p.refund ? { refundStatus: p.refund.status, refundedAt: p.refund.verifiedAt } : {}),
 });
 const requireActor = async (id: string, scope: "buyer" | "admin" | "seller", session?: ClientSession) => {
   const filter: Filter<User> = {
@@ -65,7 +67,7 @@ const gateway = (provider: PaymentProviderName): PaymentGateway => {
   try {
     if (provider === "stripe") return new StripePaymentGateway();
     if (provider === "sslcommerz") {
-      if (env.NODE_ENV !== "development" || env.DB_NAME !== "zoorca_dev") throw new Error("Sandbox only");
+      if (!sandboxPaymentsAllowed()) throw new Error("Sandbox only");
       const settings = getSslIpnSettings();
       const publicBase = settings?.base;
       return new SslCommerzPaymentGateway(getSslCommerzConfig(), fetch,
@@ -79,7 +81,7 @@ const gateway = (provider: PaymentProviderName): PaymentGateway => {
 // Phase 2 is localhost-only, intentionally not a public IPN listener.
 const paymentResultUrl = (provider: PaymentProviderName) => {
   if (provider === "stripe") return new URL(getPaymentConfig().PAYMENT_RESULT_URL);
-  return new URL("http://localhost:5000/api/v1/payments/sslcommerz/result");
+  return new URL("/api/v1/payments/sslcommerz/result", isHostedDemo() ? env.BETTER_AUTH_URL : "http://localhost:5000");
 };
 const orderFor = async (actorId: string, role: Role, orderId: string, session?: ClientSession) => {
   const admin = role === "admin";
@@ -294,6 +296,7 @@ const applyEvidence = async (e: GatewayEvidence, event?: EventRef) => {
           return { outcome: "replay" as Outcome, payment: p };
         }
       }
+      if (p.refund || p.status === "refunded") return { outcome: "replay" as Outcome, payment: p };
       const classification = classifyEvidence(p, e);
       let result: { outcome: Outcome; payment: PaymentDocument };
       if (classification === "mismatch") result = { outcome: "review_required", payment: await markReview(p, "gateway_identity_amount_or_currency_mismatch", session) };
@@ -376,7 +379,7 @@ const verifySslAttempt = async (adapter: SslCommerzPaymentGateway, p: PaymentDoc
 const initiate = async (id: string, orderId: string, provider: PaymentProviderName = "stripe") => {
   const adapter = gateway(provider); // validate sandbox config before making any DB claim
   const { payment: p, isNew } = await claim(id, orderId, provider);
-  if (p.status === "paid" || p.status === "expired") return { data: safe(p), checkoutUrl: null };
+  if (p.status === "paid" || p.status === "expired" || p.status === "refunded" || p.refund) return { data: safe(p), checkoutUrl: null };
   if (adapter instanceof SslCommerzPaymentGateway && !isNew) {
     if (!p.gatewayCheckoutId) {
       throw new PaymentError(409, "Existing SSLCOMMERZ attempt needs reconciliation; no duplicate session will be created");
@@ -428,6 +431,7 @@ const reconcile = async (actorId: string, role: Role, orderId: string, action: "
   if (!order.paymentAttemptId) throw new PaymentError(409, "No payment attempt; use the normal order cancellation route");
   const p = await payments().findOne({ _id: order.paymentAttemptId, orderId: order._id });
   if (!p || !p.gatewayCheckoutId) throw new PaymentError(409, "Provider session not known; reservation remains protected");
+  if (p.refund || p.status === "refunded") return { data: safe(p), outcome: "replay" };
   const adapter = gateway(p.provider);
   if (adapter instanceof SslCommerzPaymentGateway) {
     // A cancellation request is also a read-only verification for SSL;
@@ -492,6 +496,7 @@ const list = async (id: string, scope: "buyer" | "seller" | "admin", query: Paym
   await ensurePaymentIndexes();
   const filter: Filter<PaymentDocument> = scope === "buyer" ? { buyerId: actor } : scope === "seller" ? { sellerId: actor } : {};
   if (query.status) filter.status = query.status;
+  if (query.refundStatus) filter["refund.status"] = query.refundStatus;
   if (query.q) {
     const regex = new RegExp(query.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
     filter.$or = [{ transactionId: regex }, { productTitle: regex }];

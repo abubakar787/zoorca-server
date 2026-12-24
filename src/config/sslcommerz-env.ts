@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { sandboxPaymentsAllowed } from "./hosted-demo.js";
 
 export interface SslCommerzConfig {
   storeId: string;
@@ -6,12 +7,9 @@ export interface SslCommerzConfig {
 }
 
 export function getSslCommerzConfig(): SslCommerzConfig {
-  if (
-    (process.env.NODE_ENV ?? "development") !== "development" ||
-    process.env.DB_NAME !== "zoorca_dev"
-  ) {
+  if (!sandboxPaymentsAllowed()) {
     throw new Error(
-      "SSLCOMMERZ test requires development and zoorca_dev"
+      "SSLCOMMERZ sandbox not enabled"
     );
   }
 

@@ -1,7 +1,8 @@
 import type { ObjectId } from "mongodb";
 import type { PaymentProviderName, GatewayEvidence } from "../../integrations/payments/payment.interface.js";
 
-export type AttemptStatus = "creating" | "pending" | "paid" | "expired" | "review_required";
+export type AttemptStatus = "creating" | "pending" | "paid" | "expired" | "review_required" | "refunded";
+export type RefundRecord = { status: "requested" | "processing" | "review_required" | "succeeded"; requestedAt: Date; requestedBy: string; verifiedAt: Date | null };
 export interface PaymentDocument {
   _id: ObjectId;
   transactionId: string;
@@ -13,6 +14,7 @@ export interface PaymentDocument {
   currency: "BDT";
   status: AttemptStatus;
   paidEver: boolean;
+  refund?: RefundRecord;
   gatewayCheckoutId: string | null;
   gatewayPaymentId: string | null;
   productTitle: string;

@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { z } from "zod";
-import { env } from "./env.js";
+import { sandboxPaymentsAllowed, isHostedDemo, httpsOrigin } from "./hosted-demo.js";
 
 // This first adapter is sandbox-only. Missing settings do not break auth,
 // products or order APIs; configuration is loaded when a payment is requested.
@@ -14,13 +14,16 @@ const schema = z.object({
   }),
 });
 export const getPaymentConfig = () => {
-  if (env.NODE_ENV !== "development" || env.DB_NAME !== "zoorca_dev") {
+  if (!sandboxPaymentsAllowed()) {
     throw new Error("Stripe sandbox is restricted to the Zoorca development environment");
   }
   const result = schema.safeParse({
     ...process.env,
-    PAYMENT_RESULT_URL: process.env.PAYMENT_RESULT_URL ?? "http://localhost:5000/api/v1/payments/result",
+    PAYMENT_RESULT_URL: process.env.PAYMENT_RESULT_URL ?? (isHostedDemo() ? new URL("/api/v1/payments/result", process.env.BETTER_AUTH_URL).toString() : "http://localhost:5000/api/v1/payments/result"),
   });
   if (!result.success) throw new Error("Invalid payment configuration: " + result.error.issues.map(i => i.path.join(".")).join(", "));
+  if (isHostedDemo() && new URL(result.data.PAYMENT_RESULT_URL).origin !== httpsOrigin(process.env.BETTER_AUTH_URL)) {
+    throw new Error("Hosted payment callbacks require the configured API origin");
+  }
   return result.data;
 };

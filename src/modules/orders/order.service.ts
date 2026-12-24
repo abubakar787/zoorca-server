@@ -36,6 +36,7 @@ export interface OrderDocument {
   currency: "BDT";
   status: OrderStatus;
   paymentStatus: PaymentStatus;
+  refundPending?: boolean;
   shippingAddress: ShippingAddress;
   listingSnapshot: Snapshot;
   buyerName: string;
@@ -110,6 +111,7 @@ const safeOrder = (order: OrderDocument, scope: Scope, detail = false) => {
     listingId: order.listingId.toString(), sellerId: order.sellerId,
     ...(maySeeShipping ? { buyerId: order.buyerId, buyerName: order.buyerName } : {}),
     amount: order.amountMinor / 100, currency: order.currency, status: order.status, paymentStatus: order.paymentStatus,
+    refundPending: order.refundPending === true,
     listingSnapshot: { ...snapshot, price: priceMinor / 100 },
     reservationExpiry: order.reservationExpiry,
     reservationExpired: order.status === "pending" && order.reservationExpiry <= new Date(),
@@ -300,6 +302,7 @@ const transition = (id: string, orderId: string, action: "ship" | "deliver") => 
   const order = await loadOrder(orderId, action === "ship" ? { sellerId: a.id } : { buyerId: a.id }, session);
   const target = action === "ship" ? "shipped" : "delivered";
   const expected = action === "ship" ? "confirmed" : "shipped";
+  if (order.refundPending) throw new OrderError(409, "Refund is being verified; fulfillment blocked");
   if (!verifiedPaid(order)) throw new OrderError(409, "Verified payment is required");
   if (order.status === target || (action === "ship" && order.status === "delivered")) return safeOrder(order, scope, true);
   if (order.status !== expected) throw new OrderError(409, "Invalid order state transition");
@@ -307,7 +310,7 @@ const transition = (id: string, orderId: string, action: "ship" | "deliver") => 
   const changes = { status: target as OrderStatus, ...(action === "ship" ? { shippedAt: now } : { deliveredAt: now }), updatedAt: now };
   const history: HistoryEntry = { status: target, actorId: a.id, actorRole: a.role, at: now };
   const updated = await orderCollection().updateOne({
-    _id: order._id, status: expected, paymentStatus: "paid", paymentId: order.paymentId, paidAt: order.paidAt,
+    _id: order._id, status: expected, paymentStatus: "paid", refundPending: { $ne: true }, paymentId: order.paymentId, paidAt: order.paidAt,
   }, { $set: changes, $push: { statusHistory: history } }, { session });
   if (!updated.matchedCount) throw new OrderError(409, "Order changed; reload");
   const after: OrderDocument = { ...order, ...changes, statusHistory: [...order.statusHistory, history] };

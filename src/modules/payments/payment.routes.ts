@@ -4,10 +4,11 @@ import { z } from "zod";
 import type { AuthenticatedUser } from "../../types/auth.js";
 import { authorize, requireApprovedSeller } from "../../middlewares/authorize.js";
 import { StripePaymentGateway } from "../../integrations/payments/stripe.provider.js";
-import { env } from "../../config/env.js";
+import { sandboxPaymentsAllowed } from "../../config/hosted-demo.js";
 import { getSslIpnSettings, matchSslIpnToken, parseSslIpn } from "../../config/sslcommerz-ipn.js";
 import { PaymentError } from "./payment.types.js";
 import { PaymentService } from "./payment.service.js";
+import { refundStripeOrder } from "./refund.service.js";
 import { actionSchema, initiateSchema, orderIdSchema, paymentQuerySchema } from "./payment.validation.js";
 
 const user = (res: Response) => res.locals.authUser as AuthenticatedUser;
@@ -65,7 +66,7 @@ const sslIpnHandler: RequestHandler = async (req, res) => {
   }
   let settings: ReturnType<typeof getSslIpnSettings>;
   try {
-    if (env.NODE_ENV !== "development" || env.DB_NAME !== "zoorca_dev") throw new Error("Sandbox only");
+    if (!sandboxPaymentsAllowed()) throw new Error("Sandbox only");
     settings = getSslIpnSettings();
   } catch { res.status(503).json({ received: false }); return; }
   if (!settings) { res.status(503).json({ received: false }); return; }
@@ -136,6 +137,13 @@ export const createAdminTransactionRoutes = (authenticate: RequestHandler) => {
   router.use(noCache, authenticate, authorize("admin"));
   router.get("/", run(async (req, res) => {
     res.json({ success: true, ...await PaymentService.list(user(res).id, "admin", parse(paymentQuerySchema, req.query)) });
+  }));
+  // Repeating this action reconciles provider state; it cannot issue a second refund.
+  router.post("/:orderId/refund", run(async (req, res) => {
+    parse(actionSchema, req.body);
+    parse(actionSchema, req.query);
+    const result = await refundStripeOrder(user(res).id, orderId(req));
+    res.status(result.refundStatus === "succeeded" ? 200 : 202).json({ success: true, data: result });
   }));
   router.post("/:orderId/expire", run(async (req, res) => {
     parse(actionSchema, req.body);

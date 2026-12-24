@@ -1,3 +1,4 @@
+import { sslReturnAllowed } from "../../config/hosted-demo.js";
 import type { SslCommerzConfig } from "../../config/sslcommerz-env.js";
 import type {
   GatewayEvidence, PaymentGateway, PaymentRequest,
@@ -86,11 +87,7 @@ export function verifiedSslCapture(sessionId: string, query: Json, validation: J
 // Only local test callbacks are allowed in this initial offline/sandbox phase.
 // A separate public IPN endpoint will be designed and tested in the next patch.
 function callbackUrl(value: string): string {
-  const u = new URL(value);
-  if (u.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(u.hostname) ||
-      u.username || u.password || u.hash || value.length > 255) {
-    throw new Error("This probe accepts local HTTP return URLs only");
-  }
+  if (!sslReturnAllowed(value)) throw new Error("Expected local HTTP or configured hosted sandbox return URL");
   return value;
 }
 
