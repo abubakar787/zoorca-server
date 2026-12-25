@@ -7,6 +7,7 @@ import { env } from "../../config/env.js";
 
 import type {
   UpdateProfileInput,
+  SellerBusinessInput,
   UserQueryInput,
   BanUserInput,
   SuspendSellerInput,
@@ -26,6 +27,8 @@ interface UserDocument {
   isBanned?: boolean;
   sellerStatus?: unknown;
   sellerSuspended?: boolean;
+  businessName?: string;
+  businessDescription?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -90,6 +93,27 @@ const updateProfile = async (
   );
 
   return updated ? toProfile(updated) : null;
+};
+
+// Approved seller scope is checked on the database write itself.
+const activeSellerFilter = (id: string): Filter<UserDocument> => ({
+  ...userIdFilter(id), role: "seller", sellerStatus: "approved",
+  sellerSuspended: { $ne: true }, isBanned: { $ne: true },
+});
+const businessView = (u: UserDocument) => ({
+  businessName: u.businessName ?? "",
+  businessDescription: u.businessDescription ?? "",
+});
+const getSellerBusiness = async (id: string) => {
+  const user = await users().findOne(activeSellerFilter(id), { projection: { businessName: 1, businessDescription: 1 } });
+  return user ? businessView(user) : null;
+};
+const updateSellerBusiness = async (id: string, input: SellerBusinessInput) => {
+  // Explicit field assignment: no user ID, role, status or approval flag may be supplied.
+  const user = await users().findOneAndUpdate(activeSellerFilter(id), {
+    $set: { businessName: input.businessName, businessDescription: input.businessDescription, updatedAt: new Date() },
+  }, { returnDocument: "after", includeResultMetadata: false, projection: {businessName:1,businessDescription:1} });
+  return user ? businessView(user) : null;
 };
 
 // Escape special regex characters
@@ -248,6 +272,8 @@ const setSellerSuspension = (actorId: string, targetId: string, input: SuspendSe
 
 export const UserService = {
   getProfile,
+  getSellerBusiness,
+  updateSellerBusiness,
   setBan,
   setSellerSuspension,
   updateProfile,

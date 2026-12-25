@@ -4,6 +4,7 @@ import { UserService } from "./user.service.js";
 
 import {
   updateProfileSchema,
+  sellerBusinessSchema,
   userQuerySchema,
   userIdSchema,
   banUserSchema,
@@ -73,6 +74,24 @@ const updateMyProfile: RequestHandler = async (req, res) => {
     message: "Profile updated successfully",
     data: user,
   });
+};
+
+// Dedicated seller business settings; no modification to reviewed application records.
+const getSellerBusiness: RequestHandler = async (_req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const actor = res.locals.authUser as AuthenticatedUser;
+  const data = await UserService.getSellerBusiness(actor.id);
+  if (!data) { res.status(403).json({success:false,message:"Approved active seller required"}); return; }
+  res.json({success:true,data});
+};
+const updateSellerBusiness: RequestHandler = async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const actor = res.locals.authUser as AuthenticatedUser;
+  const parsed = sellerBusinessSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({success:false,message:"Invalid business details"}); return; }
+  const data = await UserService.updateSellerBusiness(actor.id, parsed.data);
+  if (!data) { res.status(403).json({success:false,message:"Approved active seller required"}); return; }
+  res.json({success:true,data});
 };
 
 // Admin: Get all users
@@ -183,6 +202,8 @@ const setSellerSuspension: RequestHandler = async (req, res) => {
 };
 
 export const UserController = {
+  getSellerBusiness,
+  updateSellerBusiness,
   getUserDetails,
   getAllSellers,
   getSellerDetails,

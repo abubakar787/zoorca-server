@@ -2,12 +2,16 @@ import { Router } from "express";
 import type { RequestHandler } from "express";
 
 import { UserController } from "./user.controller.js";
-import { authorize } from "../../middlewares/authorize.js";
+import { authorize, requireApprovedSeller } from "../../middlewares/authorize.js";
 
 export const createUserRoutes = (
   authenticate: RequestHandler
 ) => {
   const router = Router();
+
+  // Keep business data on an explicitly seller-only route.
+  router.get("/me/business", authenticate, requireApprovedSeller, UserController.getSellerBusiness);
+  router.patch("/me/business", authenticate, requireApprovedSeller, UserController.updateSellerBusiness);
 
   router.get(
     "/me",

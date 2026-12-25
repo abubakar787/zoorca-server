@@ -31,6 +31,13 @@ export const updateProfileSchema = z
     message: "At least one field is required",
   });
 
+// Business fields are isolated from the general account PATCH route.
+export const sellerBusinessSchema = z.strictObject({
+  businessName: z.string().trim().min(2).max(100).refine(v => !/[<>\u0000-\u001f]/u.test(v)),
+  businessDescription: z.string().trim().min(10).max(1000).refine(v => !/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(v)),
+});
+export type SellerBusinessInput = z.infer<typeof sellerBusinessSchema>;
+
 export const userQuerySchema = z.object({
   search: z.string().trim().max(100).default(""),
 
