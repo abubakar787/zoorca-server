@@ -1,0 +1,485 @@
+[
+  {
+    "key": "FW03",
+    "category": "footwear",
+    "title": "Charcoal Knit Slip-on",
+    "color": "Charcoal",
+    "sizes": [
+      "39",
+      "40",
+      "41",
+      "42"
+    ],
+    "price": 1690,
+    "seller": 0,
+    "files": [
+      "photos/footwear/FW03-1.webp"
+    ],
+    "source": "User-supplied footwear photo",
+    "featured": false
+  },
+  {
+    "key": "FW04",
+    "category": "footwear",
+    "title": "Grey Knit Slip-on",
+    "color": "Grey",
+    "sizes": [
+      "39",
+      "40",
+      "41",
+      "42"
+    ],
+    "price": 1690,
+    "seller": 1,
+    "files": [
+      "photos/footwear/FW04-1.webp"
+    ],
+    "source": "User-supplied footwear photo",
+    "featured": false
+  },
+  {
+    "key": "FW05",
+    "category": "footwear",
+    "title": "Burgundy Knit Slip-on",
+    "color": "Burgundy",
+    "sizes": [
+      "39",
+      "40",
+      "41",
+      "42"
+    ],
+    "price": 1790,
+    "seller": 0,
+    "files": [
+      "photos/footwear/FW05-1.webp"
+    ],
+    "source": "User-supplied footwear photo",
+    "featured": false
+  },
+  {
+    "key": "FW06",
+    "category": "footwear",
+    "title": "Tan Knit Slip-on",
+    "color": "Tan",
+    "sizes": [
+      "39",
+      "40",
+      "41",
+      "42"
+    ],
+    "price": 1790,
+    "seller": 1,
+    "files": [
+      "photos/footwear/FW06-1.webp"
+    ],
+    "source": "User-supplied footwear photo",
+    "featured": false
+  },
+  {
+    "key": "FW07",
+    "category": "footwear",
+    "title": "Black Knit Sneaker",
+    "color": "Black",
+    "sizes": [
+      "39",
+      "40",
+      "41",
+      "42"
+    ],
+    "price": 1890,
+    "seller": 0,
+    "files": [
+      "photos/footwear/FW07-1.webp"
+    ],
+    "source": "User-supplied footwear photo",
+    "featured": false
+  },
+  {
+    "key": "FW08",
+    "category": "footwear",
+    "title": "Black Textured Loafer",
+    "color": "Black",
+    "sizes": [
+      "39",
+      "40",
+      "41",
+      "42"
+    ],
+    "price": 2490,
+    "seller": 1,
+    "files": [
+      "photos/footwear/FW08-1.webp"
+    ],
+    "source": "User-supplied footwear photo",
+    "featured": true
+  },
+  {
+    "key": "FW09",
+    "category": "footwear",
+    "title": "Black Buckle Loafer",
+    "color": "Black",
+    "sizes": [
+      "39",
+      "40",
+      "41",
+      "42"
+    ],
+    "price": 2590,
+    "seller": 0,
+    "files": [
+      "photos/footwear/FW09-1.webp"
+    ],
+    "source": "User-supplied footwear photo",
+    "featured": false
+  },
+  {
+    "key": "FW10",
+    "category": "footwear",
+    "title": "Black Ankle Boot",
+    "color": "Black",
+    "sizes": [
+      "39",
+      "40",
+      "41",
+      "42"
+    ],
+    "price": 3290,
+    "seller": 1,
+    "files": [
+      "photos/footwear/FW10-1.webp"
+    ],
+    "source": "User-supplied footwear photo",
+    "featured": true
+  },
+  {
+    "key": "TP01",
+    "category": "three-piece",
+    "title": "Grey and Orange Floral Three Piece",
+    "color": "Grey / Orange",
+    "sizes": [
+      "Unstitched"
+    ],
+    "price": 2290,
+    "seller": 0,
+    "files": [
+      "photos/three-piece/TP01-1.webp",
+      "photos/three-piece/TP01-2.webp"
+    ],
+    "source": "User-supplied Charizma supplier catalog pages",
+    "featured": false
+  },
+  {
+    "key": "TP02",
+    "category": "three-piece",
+    "title": "Pink Floral Three Piece",
+    "color": "Pink",
+    "sizes": [
+      "Unstitched"
+    ],
+    "price": 2390,
+    "seller": 1,
+    "files": [
+      "photos/three-piece/TP02-1.webp",
+      "photos/three-piece/TP02-2.webp"
+    ],
+    "source": "User-supplied Charizma supplier catalog pages",
+    "featured": true
+  },
+  {
+    "key": "TP03",
+    "category": "three-piece",
+    "title": "Crimson Printed Three Piece",
+    "color": "Red",
+    "sizes": [
+      "Unstitched"
+    ],
+    "price": 2490,
+    "seller": 0,
+    "files": [
+      "photos/three-piece/TP03-1.webp",
+      "photos/three-piece/TP03-2.webp"
+    ],
+    "source": "User-supplied Charizma supplier catalog pages",
+    "featured": false
+  },
+  {
+    "key": "TP04",
+    "category": "three-piece",
+    "title": "Pastel Floral Three Piece",
+    "color": "Multicolor",
+    "sizes": [
+      "Unstitched"
+    ],
+    "price": 2590,
+    "seller": 1,
+    "files": [
+      "photos/three-piece/TP04-1.webp",
+      "photos/three-piece/TP04-2.webp"
+    ],
+    "source": "User-supplied Charizma supplier catalog pages",
+    "featured": false
+  },
+  {
+    "key": "TP05",
+    "category": "three-piece",
+    "title": "Black and Teal Printed Three Piece",
+    "color": "Black / Teal",
+    "sizes": [
+      "Unstitched"
+    ],
+    "price": 2690,
+    "seller": 0,
+    "files": [
+      "photos/three-piece/TP05-1.webp",
+      "photos/three-piece/TP05-2.webp"
+    ],
+    "source": "User-supplied Charizma supplier catalog pages",
+    "featured": false
+  },
+  {
+    "key": "TP06",
+    "category": "three-piece",
+    "title": "Golden Printed Three Piece",
+    "color": "Mustard",
+    "sizes": [
+      "Unstitched"
+    ],
+    "price": 2290,
+    "seller": 1,
+    "files": [
+      "photos/three-piece/TP06-1.webp",
+      "photos/three-piece/TP06-2.webp"
+    ],
+    "source": "User-supplied Charizma supplier catalog pages",
+    "featured": false
+  },
+  {
+    "key": "TP07",
+    "category": "three-piece",
+    "title": "Turquoise Floral Three Piece",
+    "color": "Blue",
+    "sizes": [
+      "Unstitched"
+    ],
+    "price": 2390,
+    "seller": 0,
+    "files": [
+      "photos/three-piece/TP07-1.webp",
+      "photos/three-piece/TP07-2.webp"
+    ],
+    "source": "User-supplied Charizma supplier catalog pages",
+    "featured": true
+  },
+  {
+    "key": "TP08",
+    "category": "three-piece",
+    "title": "Cream Floral Three Piece",
+    "color": "Cream",
+    "sizes": [
+      "Unstitched"
+    ],
+    "price": 2490,
+    "seller": 1,
+    "files": [
+      "photos/three-piece/TP08-1.webp",
+      "photos/three-piece/TP08-2.webp"
+    ],
+    "source": "User-supplied Charizma supplier catalog pages",
+    "featured": false
+  },
+  {
+    "key": "TP09",
+    "category": "three-piece",
+    "title": "Black Floral Three Piece",
+    "color": "Black",
+    "sizes": [
+      "Unstitched"
+    ],
+    "price": 2590,
+    "seller": 0,
+    "files": [
+      "photos/three-piece/TP09-1.webp",
+      "photos/three-piece/TP09-2.webp"
+    ],
+    "source": "User-supplied Charizma supplier catalog pages",
+    "featured": false
+  },
+  {
+    "key": "TP10",
+    "category": "three-piece",
+    "title": "Lilac Floral Three Piece",
+    "color": "Lilac",
+    "sizes": [
+      "Unstitched"
+    ],
+    "price": 2690,
+    "seller": 1,
+    "files": [
+      "photos/three-piece/TP10-1.webp",
+      "photos/three-piece/TP10-2.webp"
+    ],
+    "source": "User-supplied Charizma supplier catalog pages",
+    "featured": false
+  },
+  {
+    "key": "TS01",
+    "category": "t-shirt",
+    "title": "Charcoal Crew Neck Tee",
+    "color": "Charcoal",
+    "sizes": [
+      "S",
+      "M",
+      "L",
+      "XL"
+    ],
+    "price": 690,
+    "seller": 0,
+    "files": [
+      "photos/t-shirt/TS01-1.webp"
+    ],
+    "source": "AI-generated fictional sample",
+    "featured": true
+  },
+  {
+    "key": "TS02",
+    "category": "t-shirt",
+    "title": "Cream Crew Neck Tee",
+    "color": "Cream",
+    "sizes": [
+      "S",
+      "M",
+      "L",
+      "XL"
+    ],
+    "price": 690,
+    "seller": 1,
+    "files": [
+      "photos/t-shirt/TS02-1.webp"
+    ],
+    "source": "AI-generated fictional sample",
+    "featured": false
+  },
+  {
+    "key": "TS03",
+    "category": "t-shirt",
+    "title": "Forest Green Polo",
+    "color": "Forest Green",
+    "sizes": [
+      "M",
+      "L",
+      "XL"
+    ],
+    "price": 990,
+    "seller": 0,
+    "files": [
+      "photos/t-shirt/TS03-1.webp"
+    ],
+    "source": "AI-generated fictional sample",
+    "featured": false
+  },
+  {
+    "key": "SR01",
+    "category": "saree",
+    "title": "Ivory Gold Border Saree",
+    "color": "Ivory",
+    "sizes": [
+      "Free Size"
+    ],
+    "price": 2490,
+    "seller": 1,
+    "files": [
+      "photos/saree/SR01-1.webp"
+    ],
+    "source": "AI-generated fictional sample",
+    "featured": true
+  },
+  {
+    "key": "SR02",
+    "category": "saree",
+    "title": "Wine Gold Border Saree",
+    "color": "Wine",
+    "sizes": [
+      "Free Size"
+    ],
+    "price": 2690,
+    "seller": 0,
+    "files": [
+      "photos/saree/SR02-1.webp"
+    ],
+    "source": "AI-generated fictional sample",
+    "featured": false
+  },
+  {
+    "key": "SR03",
+    "category": "saree",
+    "title": "Blush Woven Pattern Saree",
+    "color": "Pink",
+    "sizes": [
+      "Free Size"
+    ],
+    "price": 1990,
+    "seller": 1,
+    "files": [
+      "photos/saree/SR03-1.webp"
+    ],
+    "source": "AI-generated fictional sample",
+    "featured": false
+  },
+  {
+    "key": "PJ01",
+    "category": "panjabi",
+    "title": "Ivory Embroidered Panjabi",
+    "color": "Ivory",
+    "sizes": [
+      "38",
+      "40",
+      "42",
+      "44"
+    ],
+    "price": 1990,
+    "seller": 0,
+    "files": [
+      "photos/panjabi/PJ01-1.webp"
+    ],
+    "source": "AI-generated fictional sample",
+    "featured": true
+  },
+  {
+    "key": "PJ02",
+    "category": "panjabi",
+    "title": "Navy Embroidered Panjabi",
+    "color": "Navy",
+    "sizes": [
+      "38",
+      "40",
+      "42",
+      "44"
+    ],
+    "price": 2490,
+    "seller": 1,
+    "files": [
+      "photos/panjabi/PJ02-1.webp"
+    ],
+    "source": "AI-generated fictional sample",
+    "featured": false
+  },
+  {
+    "key": "PJ03",
+    "category": "panjabi",
+    "title": "Sage Textured Panjabi",
+    "color": "Sage",
+    "sizes": [
+      "38",
+      "40",
+      "42",
+      "44"
+    ],
+    "price": 1790,
+    "seller": 0,
+    "files": [
+      "photos/panjabi/PJ03-1.webp"
+    ],
+    "source": "AI-generated fictional sample",
+    "featured": false
+  }
+]
