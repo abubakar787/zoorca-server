@@ -7,6 +7,8 @@ import { StripePaymentGateway } from "../../integrations/payments/stripe.provide
 import { sandboxPaymentsAllowed } from "../../config/hosted-demo.js";
 import { getSslIpnSettings, matchSslIpnToken, parseSslIpn } from "../../config/sslcommerz-ipn.js";
 import { PaymentError } from "./payment.types.js";
+import { env } from "../../config/env.js";
+import { paymentReturnTarget, wantsPaymentReturnHtml } from "./payment-return.js";
 import { PaymentService } from "./payment.service.js";
 import { refundStripeOrder } from "./refund.service.js";
 import { actionSchema, initiateSchema, orderIdSchema, paymentQuerySchema } from "./payment.validation.js";
@@ -98,17 +100,23 @@ const sslIpnHandler: RequestHandler = async (req, res) => {
 export const createPaymentRoutes = (authenticate: RequestHandler) => {
   const router = Router();
   router.use(noCache);
-  // Demo redirect only. No order status is set or asserted here.
-  router.get("/result", (_req, res) => {
-    res.json({ success: true, message: "Return to your application and check verified order/payment status. This redirect is not proof of payment." });
-  });
-  // SSLCOMMERZ can return with a browser POST. Ignore the body and query
-  // entirely. This local sandbox return is NEVER a settlement endpoint.
-  const sslReturn: RequestHandler = (_req, res) => {
-    res.json({ success: true, message: "Sandbox return received. Check the authenticated payment status. This redirect is not proof of payment." });
+  // Both browser returns are navigation only. The body/outcome are never
+  // settlement evidence. HTML clients return to the configured frontend;
+  // existing JSON API clients retain their original response contract.
+  const browserReturn: RequestHandler = (req, res) => {
+    res.vary("Accept");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    if (wantsPaymentReturnHtml(req.get("accept"))) {
+      const target = paymentReturnTarget(env.CLIENT_URL, req.query.orderId);
+      if (!target) { res.status(503).json({ success: false, message: "Frontend return destination is not configured." }); return; }
+      res.redirect(303, target);
+      return;
+    }
+    res.json({ success: true, message: "Return received. Check the authenticated payment status. This redirect is not proof of payment." });
   };
-  router.get("/sslcommerz/result", sslReturn);
-  router.post("/sslcommerz/result", urlencoded({ extended: false, limit: "32kb", parameterLimit: 80 }), sslReturn);
+  router.get("/result", browserReturn);
+  router.get("/sslcommerz/result", browserReturn);
+  router.post("/sslcommerz/result", urlencoded({ extended: false, limit: "32kb", parameterLimit: 80 }), browserReturn);
   router.post("/webhooks/sslcommerz/:attemptId/:token",
     urlencoded({ extended: false, limit: "32kb", parameterLimit: 80 }), sslIpnHandler);
   router.use(authenticate);
@@ -117,6 +125,10 @@ export const createPaymentRoutes = (authenticate: RequestHandler) => {
   }));
   router.get("/sales", requireApprovedSeller, run(async (req, res) => {
     res.json({ success: true, ...await PaymentService.list(user(res).id, "seller", parse(paymentQuerySchema, req.query)) });
+  }));
+  router.get("/:orderId/status", authorize("buyer", "seller"), run(async (req, res) => {
+    parse(actionSchema, req.query);
+    res.json({ success: true, data: await PaymentService.statusForOrder(user(res).id, orderId(req)) });
   }));
   router.post("/:orderId/initiate", authorize("buyer", "seller"), run(async (req, res) => {
     const { method } = parse(initiateSchema, req.body);

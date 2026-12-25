@@ -510,4 +510,19 @@ const list = async (id: string, scope: "buyer" | "seller" | "admin", query: Paym
   const total = r?.counts[0]?.total ?? 0;
   return { data: (r?.rows ?? []).map(safe), meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
 };
-export const PaymentService = { initiate, reconcile, webhook, sslIpn, list };
+// Read-only, owner-scoped attempt lookup. It neither contacts a gateway nor
+// returns sensitive hosted checkout URLs, provider payloads or other buyers' data.
+const statusForOrder = async (id: string, orderId: string) => {
+  const order = await orderFor(id, "buyer", orderId);
+  if (!order.paymentAttemptId) {
+    const legacy = await payments().findOne({ orderId: order._id });
+    if (legacy) throw new PaymentError(409, "Payment attempt requires reconciliation");
+    return null;
+  }
+  const p = await payments().findOne({
+    _id: order.paymentAttemptId, orderId: order._id, buyerId: order.buyerId,
+  });
+  if (!p || !orderHasClaim(order, p)) throw new PaymentError(409, "Payment attempt requires reconciliation");
+  return safe(p);
+};
+export const PaymentService = { initiate, reconcile, webhook, sslIpn, list, statusForOrder };
