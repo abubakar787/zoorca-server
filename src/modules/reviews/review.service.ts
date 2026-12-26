@@ -233,6 +233,14 @@ const verifiedPublicPipeline: Document[] = [
   {$unset:["verifiedOrder","verifiedPayment"]},
 ];
 
+const communitySellerGate:Document[]=[
+  {$lookup:{from:"user",let:{sellerId:"$sellerId"},pipeline:[
+    {$match:{role:"seller",sellerStatus:"approved",sellerSuspended:{$ne:true},isBanned:{$ne:true}}},
+    {$match:{$expr:{$eq:[{$toString:"$_id"},"$$sellerId"]}}},
+    {$project:{_id:1}},{$limit:1},
+  ],as:"eligibleSeller"}},
+  {$match:{"eligibleSeller.0":{$exists:true}}},{$unset:"eligibleSeller"},
+];
 const publicList = async (scope:{sellerId:string;listingId?:ObjectId},query:PublicReviewQuery) => {
   await ensureIndexes();
   const ratingMatch:Document[]=query.rating===undefined?[]:[{$match:{rating:query.rating}}];
@@ -264,4 +272,15 @@ const listingReviews = async(id:string,query:PublicReviewQuery) => {
   if(!listing) throw new ReviewError(404,"Listing not found");
   return publicList({sellerId:await publicSeller(listing.sellerId),listingId:listing._id},query);
 };
-export const ReviewService={create,forOrder,own,adminList,adminDetail,remove,sellerReviews,listingReviews};
+// Home feed is optional and bounded. Look at recent visible candidates, then
+// recheck seller, delivery and verified payment before exposing review text.
+const communityReviews=async(limit:number)=>{
+  await ensureIndexes();
+  const rows=await reviews().aggregate<ReviewDocument>([
+    {$match:{removedAt:null,rating:{$in:[1,2,3,4,5]}}},
+    {$sort:{createdAt:-1,_id:-1}},{$limit:100},
+    ...communitySellerGate,...verifiedPublicPipeline,{$limit:limit},
+  ],{maxTimeMS:5000}).toArray();
+  return {data:rows.map(publicView)};
+};
+export const ReviewService={create,forOrder,own,adminList,adminDetail,remove,sellerReviews,listingReviews,communityReviews};

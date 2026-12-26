@@ -5,7 +5,7 @@ import type { ClientSession, Document, Filter, Sort } from "mongodb";
 import { env } from "../../config/env.js";
 import { CategoryError, lockActiveCategory } from "../categories/category.service.js";
 import type {
-  CreateListingInput, UpdateListingInput, ListingQuery, ModerationInput, FeaturedInput,
+  CreateListingInput, UpdateListingInput, ListingQuery, ModerationInput, FeaturedInput, ListingCondition,
 } from "./listing.validation.js";
 
 type Status = "pending" | "active" | "rejected" | "sold";
@@ -16,7 +16,7 @@ interface ListingDocument {
   categoryId: ObjectId;
   title: string;
   description: string;
-  condition: "new" | "used";
+  condition: ListingCondition;
   priceMinor: number;
   currency: "BDT";
   location: string;

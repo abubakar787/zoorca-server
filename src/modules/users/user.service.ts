@@ -11,6 +11,7 @@ import type {
   UserQueryInput,
   BanUserInput,
   SuspendSellerInput,
+  PromoteSellerInput,
 } from "./user.validation.js";
 
 import { isSellerStatus } from "../../types/auth.js";
@@ -270,7 +271,49 @@ const setSellerSuspension = (actorId: string, targetId: string, input: SuspendSe
     field: "sellerSuspended", value: input.sellerSuspended, reason: input.reason,
   });
 
+// An administrator can enroll an existing buyer in the pending seller role.
+// Approval remains bound to the existing private verification application.
+const promoteSeller = async (actorId: string, targetId: string, input: PromoteSellerInput): Promise<StatusResult> => {
+  const client = mongoose.connection.getClient();
+  const db = client.db(env.DB_NAME);
+  const accounts = db.collection<UserDocument>("user");
+  return client.withSession(session => session.withTransaction(async (): Promise<StatusResult> => {
+    const admin = await accounts.findOne({ ...userIdFilter(actorId), role: "admin", isBanned: { $ne: true } }, { session });
+    if (!admin) return { kind: "forbidden" };
+    const target = await accounts.findOne(userIdFilter(targetId), { session });
+    if (!target) return { kind: "notFound" };
+    if (target.isBanned || target.sellerSuspended || target.role === "admin") return { kind: "forbidden" };
+    if (target.role === "seller") return { kind: "ok", data: toProfile(target), changed: false };
+    if (target.role !== "buyer") return { kind: "forbidden" };
+    const now = new Date();
+    const updated = await accounts.findOneAndUpdate(
+      { _id: target._id, role: "buyer", isBanned: { $ne: true }, sellerSuspended: { $ne: true } },
+      { $set: { role: "seller", sellerStatus: "pending", updatedAt: now } },
+      { session, returnDocument: "after", includeResultMetadata: false }
+    );
+    if (!updated) return { kind: "forbidden" };
+    const userId = target._id.toString();
+    const revoked = await db.collection<{ userId: ObjectId | string }>("session").deleteMany(
+      { userId: { $in: idCandidates(userId) } }, { session }
+    );
+    const correlationId = randomUUID();
+    await db.collection("auditEvents").insertOne({
+      actor: { id: admin._id.toString(), role: "admin" }, action: "user.promoteSellerPending",
+      resource: { type: "user", id: userId }, reason: input.reason, correlationId, timestamp: now,
+      metadata: { previousRole: "buyer", nextRole: "seller", nextSellerStatus: "pending", revokedSessions: revoked.deletedCount },
+    }, { session });
+    await db.collection("notifications").insertOne({
+      userId, type: "seller_application", title: "Seller verification available",
+      message: "An administrator enabled your pending seller role. Sign in again and complete your verification application before selling.",
+      resourceType: "user", resourceId: userId, readAt: null, createdAt: now,
+      dedupeKey: "seller-invite:" + correlationId,
+    }, { session });
+    return { kind: "ok", data: toProfile(updated), changed: true };
+  }, { readPreference: "primary", writeConcern: { w: "majority" } }));
+};
+
 export const UserService = {
+  promoteSeller,
   getProfile,
   getSellerBusiness,
   updateSellerBusiness,

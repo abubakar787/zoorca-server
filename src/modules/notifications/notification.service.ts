@@ -11,7 +11,7 @@ interface NotificationDocument {
   type: NotificationType;
   title: string;
   message: string;
-  resourceType: "sellerApplication" | "listing" | "order";
+  resourceType: "sellerApplication" | "listing" | "order" | "user";
   resourceId: string;
   readAt: Date | null;
   dedupeKey?: string;
@@ -47,6 +47,9 @@ const ensureIndexes=async()=>{
 const copyOf=(n:NotificationDocument):{title:string;message:string;resourceType:NotificationDocument["resourceType"]}=>{
   switch(n.type){
     case "seller_application":
+      if(n.title==="Seller verification available") return {
+        title:"Seller verification available",message:"An administrator enabled your pending seller role. Complete your verification application before selling.",resourceType:"sellerApplication",
+      };
       if(n.title==="Seller application approved") return {
         title:"Seller application approved",message:"Your seller application was approved. Please sign in again to access seller features.",resourceType:"sellerApplication",
       };

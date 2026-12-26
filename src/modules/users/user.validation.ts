@@ -72,3 +72,8 @@ export const suspendSellerSchema = z.strictObject({
 
 export type BanUserInput = z.infer<typeof banUserSchema>;
 export type SuspendSellerInput = z.infer<typeof suspendSellerSchema>;
+
+export const promoteSellerSchema = z.strictObject({
+  reason: z.string().trim().min(3).max(300).refine(v => !/[<>\u0000-\u001f\u007f]/u.test(v)),
+});
+export type PromoteSellerInput = z.infer<typeof promoteSellerSchema>;

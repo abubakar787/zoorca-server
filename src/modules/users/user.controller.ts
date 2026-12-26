@@ -9,6 +9,7 @@ import {
   userIdSchema,
   banUserSchema,
   suspendSellerSchema,
+  promoteSellerSchema,
 } from "./user.validation.js";
 
 import type {
@@ -201,7 +202,19 @@ const setSellerSuspension: RequestHandler = async (req, res) => {
   respondToStatusChange(res, result, input.data.sellerSuspended ? "Seller suspended" : "Seller restored");
 };
 
+const promoteSeller: RequestHandler = async (req, res) => {
+  const id = userIdSchema.safeParse(req.params.id);
+  const input = promoteSellerSchema.safeParse(req.body);
+  if (!id.success || !input.success) {
+    res.status(400).json({ success: false, message: "Invalid promotion request" }); return;
+  }
+  const actor = res.locals.authUser as AuthenticatedUser;
+  const result = await UserService.promoteSeller(actor.id, id.data, input.data);
+  respondToStatusChange(res, result, "Pending seller role enabled");
+};
+
 export const UserController = {
+  promoteSeller,
   getSellerBusiness,
   updateSellerBusiness,
   getUserDetails,

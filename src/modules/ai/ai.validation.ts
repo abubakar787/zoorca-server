@@ -1,3 +1,4 @@
+import { conditions } from "../listings/listing.validation.js";
 import { z } from "zod";
 
 const safeText = (max: number) =>
@@ -31,7 +32,7 @@ export const searchSchema = z
       .nullable(),
     minPrice: price.nullable(),
     maxPrice: price.nullable(),
-    condition: z.enum(["new", "used"]).nullable(),
+    condition: conditions.nullable(),
     location: safeText(80).nullable(),
     size: safeText(40).nullable().optional(),
     color: safeText(40).nullable().optional(),

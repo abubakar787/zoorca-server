@@ -1,3 +1,4 @@
+import type { ListingCondition } from "../listings/listing.validation.js";
 import mongoose from "mongoose";
 import { createHash } from "node:crypto";
 import { ObjectId } from "mongodb";
@@ -12,14 +13,14 @@ type Role = "buyer" | "seller" | "admin";
 type Actor = { _id: ObjectId | string; name: string; role: Role; sellerStatus?: string; sellerSuspended?: boolean; isBanned?: boolean };
 type Listing = {
   _id: ObjectId; sellerId: string; categoryId: ObjectId; title: string; description: string;
-  condition: "new" | "used"; location: string; priceMinor: number; currency: "BDT";
+  condition: ListingCondition; location: string; priceMinor: number; currency: "BDT";
   images: { mediaId: ObjectId; url: string; width: number; height: number }[];
   sizes: string[]; colors: string[];
   status: "pending" | "active" | "rejected" | "sold"; isArchived: boolean; isFeatured: boolean;
   reservedOrderId: ObjectId | null; reservationExpiry: Date | null; revision: number; updatedAt: Date;
 };
 type Snapshot = {
-  title: string; description: string; condition: "new" | "used"; location: string;
+  title: string; description: string; condition: ListingCondition; location: string;
   categoryId: string; category: string; categorySlug: string; images: string[];
   sizes: string[]; colors: string[]; priceMinor: number; sellerName: string;
 };

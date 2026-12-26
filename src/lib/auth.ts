@@ -1,3 +1,4 @@
+import { registrationFields, registrationDatabaseHooks, validateSignup } from "./registration-policy.js";
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import mongoose from "mongoose";
@@ -91,6 +92,7 @@ export const createAuth = () => {
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         const body = ctx.body as Record<string, unknown> | undefined;
+        if (ctx.path === "/sign-up/email") validateSignup(body);
         if (ctx.path === "/request-password-reset" && recovery &&
             body?.redirectTo !== recovery.resetPage) {
           throw new APIError("BAD_REQUEST", { message: "Invalid password reset destination" });
@@ -145,16 +147,8 @@ export const createAuth = () => {
       } : {}),
     },
 
-    user: {
-      additionalFields: {
-        role: {
-          type: "string",
-          required: false,
-          defaultValue: "buyer",
-          input: false,
-        },
-      },
-    },
+    databaseHooks: registrationDatabaseHooks,
+    user: { additionalFields: registrationFields },
   });
 };
 

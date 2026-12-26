@@ -40,6 +40,9 @@ export const createReviewRoutes=(authenticate:RequestHandler)=>{
   const router=Router();
   const purchaser=authorize("buyer","seller");
   router.use(noCache);
+  router.get("/community",run(async(req,res)=>{
+    res.json({success:true,...await Service.communityReviews(parse(z.strictObject({limit:z.coerce.number().int().min(1).max(6).default(3)}),req.query).limit)});
+  }));
   router.get("/listings/:listingId",run(async(req,res)=>{
     res.json({success:true,...await Service.listingReviews(parse(reviewId,req.params.listingId),parse(publicReviewQuery,req.query))});
   }));

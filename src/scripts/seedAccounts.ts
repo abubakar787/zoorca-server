@@ -5,6 +5,7 @@ import { z } from "zod";
 import { env } from "../config/env.js";
 import { connectDB } from "../config/database.js";
 import { createAuth } from "../lib/auth.js";
+import { demoSeedMode } from "../config/demo-seed-policy.js";
 
 type Role = "admin" | "seller" | "buyer";
 type PasswordKey = "mainAdmin" | "demoAdmin" | "demoUser";
@@ -30,7 +31,7 @@ interface SeedUser {
 class SeedError extends Error {}
 
 // Fixed development fixtures. Never read a privileged role from user input.
-const accounts: SeedAccount[] = [
+const fixtures: SeedAccount[] = [
   { name: "Zoorca Main Administrator", email: "zoorcafashion@gmail.com", role: "admin", passwordKey: "mainAdmin" },
   { name: "Demo Administrator", email: "admin@example.com", role: "admin", passwordKey: "demoAdmin" },
   { name: "Demo Seller One", email: "seller1@example.com", role: "seller", passwordKey: "demoUser" },
@@ -39,11 +40,8 @@ const accounts: SeedAccount[] = [
   { name: "Demo Buyer Two", email: "buyer2@example.com", role: "buyer", passwordKey: "demoUser" },
 ];
 
-const passwordSchema = z.object({
-  mainAdmin: z.string().min(12).max(128),
-  demoAdmin: z.string().min(12).max(128),
-  demoUser: z.string().min(12).max(128),
-});
+const strongPassword = z.string().min(12).max(128).regex(/[A-Z]/).regex(/[a-z]/);
+const passwordSchema = z.object({ mainAdmin: strongPassword.optional(), demoAdmin: strongPassword, demoUser: strongPassword });
 
 const existingMatches = (user: SeedUser, account: SeedAccount): boolean =>
   user.role === account.role &&
@@ -55,31 +53,31 @@ const seedAccounts = async (): Promise<void> => {
   let connected = false;
 
   try {
-    // Fail closed: this seed must never run against a production database.
-    if (env.NODE_ENV !== "development" || env.DB_NAME !== "zoorca_dev") {
-      throw new SeedError("Account seeding is restricted to zoorca_dev.");
-    }
+    // Separate, explicit hosted academic demo mode. Never copy the main admin into it.
+    const mode = demoSeedMode(process.argv, {...process.env,NODE_ENV:env.NODE_ENV,DB_NAME:env.DB_NAME});
+    if (!mode) throw new SeedError("Seeding requires local zoorca_dev or explicit isolated hosted zoorca_demo.");
+    const hosted = mode === "hosted-demo";
+    const accounts = hosted ? fixtures.filter(account => account.passwordKey !== "mainAdmin") : fixtures;
+    const expectedDb = hosted ? "zoorca_demo" : "zoorca_dev";
 
     const parsed = passwordSchema.safeParse({
-      mainAdmin: process.env.ZOORCA_MAIN_ADMIN_PASSWORD,
+      mainAdmin: hosted ? undefined : process.env.ZOORCA_MAIN_ADMIN_PASSWORD,
       demoAdmin: process.env.ZOORCA_DEMO_ADMIN_PASSWORD,
       demoUser: process.env.ZOORCA_DEMO_USER_PASSWORD,
     });
 
-    if (!parsed.success) {
-      throw new SeedError("Provide all three passwords (12–128 characters).");
+    if (!parsed.success || (!hosted && !parsed.data.mainAdmin)) {
+      throw new SeedError("Provide the required separate passwords (12–128 characters, uppercase and lowercase).");
     }
-
     const passwords = parsed.data;
-    if (new Set(Object.values(passwords)).size !== 3) {
-      throw new SeedError("Use three different passwords for main admin, demo admin and demo users.");
-    }
+    const chosen = Object.values(passwords).filter((value): value is string => value !== undefined);
+    if (new Set(chosen).size !== chosen.length) throw new SeedError("Use separate passwords for each credential group.");
 
     await connectDB();
     connected = true;
 
-    if (mongoose.connection.name !== "zoorca_dev") {
-      throw new SeedError("Connected database name does not match zoorca_dev.");
+    if (mongoose.connection.name !== expectedDb) {
+      throw new SeedError("Connected database name does not match the explicit seed target.");
     }
 
     const auth = createAuth();
@@ -117,7 +115,7 @@ const seedAccounts = async (): Promise<void> => {
         body: {
           name: account.name,
           email: account.email,
-          password: passwords[account.passwordKey],
+          password: passwords[account.passwordKey]!,
         },
       }).catch(() => {
         throw new SeedError(`Better Auth signup failed for ${account.email}. Inspect the account before retrying.`);

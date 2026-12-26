@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 export const listingId = z.string().regex(/^[a-fA-F0-9]{24}$/);
-export const conditions = z.enum(["new", "used"]);
+export const LISTING_CONDITIONS = ["new", "like-new", "used", "refurbished"] as const;
+export const conditions = z.enum(LISTING_CONDITIONS);
+export type ListingCondition = z.infer<typeof conditions>;
 export const statuses = z.enum(["pending", "active", "rejected", "sold"]);
 
 // Prices arrive as taka; persist exact integer poisha rather than floats.

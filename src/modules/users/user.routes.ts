@@ -35,6 +35,7 @@ export const createAdminUserRoutes = (authenticate: RequestHandler) => {
   router.get("/", UserController.getAllUsers);
   router.get("/:id", UserController.getUserDetails);
   router.patch("/:id/ban", UserController.setBan);
+  router.patch("/:id/promote-seller", UserController.promoteSeller);
 
   return router;
 };
