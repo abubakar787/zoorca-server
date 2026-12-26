@@ -495,6 +495,7 @@ const list = async (id: string, scope: "buyer" | "seller" | "admin", query: Paym
   const actor = await requireActor(id, scope);
   await ensurePaymentIndexes();
   const filter: Filter<PaymentDocument> = scope === "buyer" ? { buyerId: actor } : scope === "seller" ? { sellerId: actor } : {};
+  if (scope === "admin" && query.orderId) filter.orderId = new ObjectId(query.orderId);
   if (query.status) filter.status = query.status;
   if (query.refundStatus) filter["refund.status"] = query.refundStatus;
   if (query.q) {
@@ -508,7 +509,7 @@ const list = async (id: string, scope: "buyer" | "seller" | "admin", query: Paym
     } },
   ], { maxTimeMS: 10_000 }).toArray();
   const total = r?.counts[0]?.total ?? 0;
-  return { data: (r?.rows ?? []).map(safe), meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
+  return { data: (r?.rows ?? []).map(p => ({...safe(p), ...(scope === "admin" ? {buyerId:p.buyerId,sellerId:p.sellerId} : {})})), meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
 };
 // Read-only, owner-scoped attempt lookup. It neither contacts a gateway nor
 // returns sensitive hosted checkout URLs, provider payloads or other buyers' data.

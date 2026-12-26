@@ -11,7 +11,7 @@ import { env } from "../../config/env.js";
 import { paymentReturnTarget, wantsPaymentReturnHtml } from "./payment-return.js";
 import { PaymentService } from "./payment.service.js";
 import { refundStripeOrder } from "./refund.service.js";
-import { actionSchema, initiateSchema, orderIdSchema, paymentQuerySchema } from "./payment.validation.js";
+import { actionSchema, initiateSchema, orderIdSchema, paymentQuerySchema, adminPaymentQuerySchema } from "./payment.validation.js";
 
 const user = (res: Response) => res.locals.authUser as AuthenticatedUser;
 const parse = <T>(schema: z.ZodType<T>, body: unknown): T => {
@@ -148,7 +148,7 @@ export const createAdminTransactionRoutes = (authenticate: RequestHandler) => {
   const router = Router();
   router.use(noCache, authenticate, authorize("admin"));
   router.get("/", run(async (req, res) => {
-    res.json({ success: true, ...await PaymentService.list(user(res).id, "admin", parse(paymentQuerySchema, req.query)) });
+    res.json({ success: true, ...await PaymentService.list(user(res).id, "admin", parse(adminPaymentQuerySchema, req.query)) });
   }));
   // Repeating this action reconciles provider state; it cannot issue a second refund.
   router.post("/:orderId/refund", run(async (req, res) => {

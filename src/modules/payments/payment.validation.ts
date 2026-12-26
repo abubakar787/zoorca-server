@@ -9,4 +9,5 @@ export const paymentQuerySchema = z.strictObject({
   page: z.coerce.number().int().min(1).max(10000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
-export type PaymentQuery = z.infer<typeof paymentQuerySchema>;
+export const adminPaymentQuerySchema = paymentQuerySchema.extend({orderId:orderIdSchema.optional()});
+export type PaymentQuery = z.infer<typeof adminPaymentQuerySchema>;

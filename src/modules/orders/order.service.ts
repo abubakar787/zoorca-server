@@ -333,7 +333,13 @@ const list = async (scope: Scope, query: OrderQuery) => {
   }
   if (query.status) filter.status = query.status;
   if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
-  if (query.q) filter.$or = [{ orderNumber: regex(query.q) }, { "listingSnapshot.title": regex(query.q) }];
+  if (query.q) {
+    filter.$or = [{ orderNumber: regex(query.q) }, { "listingSnapshot.title": regex(query.q) }];
+    if (scope.kind === "admin") {
+      filter.$or.push({ buyerName: regex(query.q) });
+      if (/^[a-fA-F0-9]{24}$/.test(query.q)) filter.$or.push({ _id: new ObjectId(query.q) });
+    }
+  }
   if (query.from || query.to) {
     const end = query.to ? new Date(query.to + "T00:00:00.000Z") : undefined;
     if (end) end.setUTCDate(end.getUTCDate() + 1);

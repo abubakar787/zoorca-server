@@ -304,6 +304,7 @@ const buildPipeline = (scope: Scope, query: ListingQuery): Document[] => {
   const publicOnly = scope.kind === "public";
   const match: Filter<ListingDocument> = publicOnly ? { ...eligibleListing } : {};
   if ("sellerId" in scope && scope.sellerId) match.sellerId = scope.sellerId;
+  if (scope.kind === "admin" && query.sellerId) match.sellerId = query.sellerId;
   if (scope.kind === "public" && scope.featured) match.isFeatured = true;
   if (!publicOnly && query.status) match.status = query.status;
   if (!publicOnly && query.archived !== undefined) match.isArchived = query.archived === "true";

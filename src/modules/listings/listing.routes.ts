@@ -5,7 +5,7 @@ import type { AuthenticatedUser } from "../../types/auth.js";
 import { ListingError, ListingService as Service } from "./listing.service.js";
 import {
   listingId, createListingSchema, updateListingSchema, publicListingQuery,
-  privateListingQuery, moderationSchema, featuredSchema,
+  privateListingQuery, adminListingQuery, moderationSchema, featuredSchema,
 } from "./listing.validation.js";
 import { z } from "zod";
 
@@ -90,7 +90,7 @@ export const createAdminListingRoutes = (authenticate: RequestHandler) => {
   const router = Router();
   router.use(noCache, authenticate, authorize("admin"));
   router.get("/", run(async (req, res) => {
-    res.json({ success: true, ...await Service.list({ kind: "admin" }, parse(privateListingQuery, req.query)) });
+    res.json({ success: true, ...await Service.list({ kind: "admin" }, parse(adminListingQuery, req.query)) });
   }));
   router.get("/:id", run(async (req, res) => {
     res.json({ success: true, data: await Service.detail({ kind: "admin" }, id(req)) });

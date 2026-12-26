@@ -30,7 +30,7 @@ export const createUserRoutes = (
 
 export const createAdminUserRoutes = (authenticate: RequestHandler) => {
   const router = Router();
-  router.use(authenticate, authorize("admin"));
+  router.use((_req,res,next)=>{res.setHeader("Cache-Control","private, no-store");next();}, authenticate, authorize("admin"));
 
   router.get("/", UserController.getAllUsers);
   router.get("/:id", UserController.getUserDetails);
@@ -41,7 +41,7 @@ export const createAdminUserRoutes = (authenticate: RequestHandler) => {
 
 export const createAdminSellerRoutes = (authenticate: RequestHandler) => {
   const router = Router();
-  router.use(authenticate, authorize("admin"));
+  router.use((_req,res,next)=>{res.setHeader("Cache-Control","private, no-store");next();}, authenticate, authorize("admin"));
 
   router.get("/", UserController.getAllSellers);
   router.get("/:id", UserController.getSellerDetails);

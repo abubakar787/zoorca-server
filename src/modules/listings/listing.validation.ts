@@ -55,6 +55,12 @@ export const featuredSchema = z.strictObject({ isFeatured: z.boolean(), revision
 
 export type CreateListingInput = z.infer<typeof createListingSchema>;
 export type UpdateListingInput = z.infer<typeof updateListingSchema>;
-export type ListingQuery = z.infer<typeof privateListingQuery>;
+// Seller ID filtering belongs exclusively to admin endpoints.
+export const adminListingQuery = z.strictObject({
+  ...queryFields, status: statuses.optional(),
+  archived: z.enum(["true", "false"]).optional(),
+  sellerId: z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+}).refine(validRange, "Invalid price range");
+export type ListingQuery = z.infer<typeof adminListingQuery>;
 export type ModerationInput = z.infer<typeof moderationSchema>;
 export type FeaturedInput = z.infer<typeof featuredSchema>;
