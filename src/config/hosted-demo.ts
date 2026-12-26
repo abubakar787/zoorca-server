@@ -37,3 +37,16 @@ export function sslReturnAllowed(value: string, raw: NodeJS.ProcessEnv = process
       u.pathname === "/api/v1/payments/sslcommerz/result";
   } catch { return false; }
 }
+
+// Public browser-facing Better Auth origin is intentionally independent of the
+// API origin used for JWT issuer and payment/webhook callbacks.
+export function authBrowserOrigin(raw: NodeJS.ProcessEnv = process.env): string {
+  if (raw.ZOORCA_AUTH_SAME_ORIGIN !== "true") {
+    if (!raw.BETTER_AUTH_URL) throw new Error("Better Auth base URL is required");
+    return raw.BETTER_AUTH_URL;
+  }
+  if (!isHostedDemo(raw)) throw new Error("Same-origin hosted authentication requires an isolated HTTPS demo");
+  const origin = httpsOrigin(raw.CLIENT_URL)!;
+  if (origin === httpsOrigin(raw.BETTER_AUTH_URL)) throw new Error("Configure separate client and upstream API origins");
+  return origin;
+}

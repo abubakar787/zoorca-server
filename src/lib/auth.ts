@@ -7,6 +7,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { ObjectId } from "mongodb";
 
 import { env } from "../config/env.js";
+import { authBrowserOrigin } from "../config/hosted-demo.js";
 import { readGoogleAuthConfig } from "../config/google-auth-env.js";
 import { readPasswordRecoveryConfig } from "../config/password-recovery-env.js";
 import {
@@ -49,7 +50,7 @@ export const createAuth = () => {
   return betterAuth({
     appName: "ZOORCA Fashion & Footwear",
 
-    baseURL: env.BETTER_AUTH_URL,
+    baseURL: authBrowserOrigin(),
 
     secret: env.BETTER_AUTH_SECRET,
 
