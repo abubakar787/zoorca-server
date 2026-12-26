@@ -4,6 +4,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { toNodeHandler } from "better-auth/node";
 import { createNotificationRoutes } from "./modules/notifications/notification.routes.js";
+import { createRecoveryRoutes, createAdminRecoveryRoutes } from "./modules/recovery/recovery.routes.js";
 // ==================================================
 // Configuration
 // ==================================================
@@ -166,6 +167,8 @@ export const createApp = (auth: Auth) => {
 app.use("/api/v1/ai", createAiRoutes());
 app.use("/api/v1/analytics", createAnalyticsRoutes(authenticate));
   app.use("/api/v1/notifications", createNotificationRoutes(authenticate));
+  app.use("/api/v1/sales-recovery", createRecoveryRoutes(authenticate));
+  app.use("/api/v1/admin/sales-recovery", createAdminRecoveryRoutes(authenticate));
   // ================================================
   // 5. System and Health Check Routes
   // ================================================
