@@ -12,14 +12,6 @@ const safeText = (max: number) =>
       "Plain text required"
     );
 
-export const chatSchema = z.strictObject({
-  message: safeText(400),
-  language: z.enum(["en", "bn"]).default("en"),
-  context: z.array(safeText(200)).max(2).default([]),
-});
-
-export type ChatInput = z.output<typeof chatSchema>;
-
 export const noFields = z.strictObject({});
 
 const price = z
@@ -41,6 +33,8 @@ export const searchSchema = z
     maxPrice: price.nullable(),
     condition: z.enum(["new", "used"]).nullable(),
     location: safeText(80).nullable(),
+    size: safeText(40).nullable().optional(),
+    color: safeText(40).nullable().optional(),
     sort: z.enum([
       "newest",
       "oldest",
@@ -58,6 +52,17 @@ export const searchSchema = z
   );
 
 export type SearchIntent = z.output<typeof searchSchema>;
+
+export const chatSchema = z.strictObject({
+  message: safeText(400),
+  language: z.enum(["en", "bn"]).default("en"),
+  context: z.array(safeText(200)).max(2).default([]),
+  previousFilters: searchSchema.optional(),
+});
+
+export type ChatInput = z.output<typeof chatSchema>;
+
+
 
 export const faqTopics = [
   "buy",
@@ -106,6 +111,8 @@ export const hasSensitiveText = (value: string) => {
     /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(t) ||
     /(?:\+?88[\s-]*)?01[3-9](?:[\s-]*\d){8}\b/.test(t) ||
     /\b\d{10,}\b/.test(t) ||
+    /\b(?:\d[ -]?){13,19}\b/.test(t) ||
+    /\bgsk_[a-z0-9_-]{12,}/i.test(t) ||
     /\b(?:sk|re)_(?:[a-z0-9_-]{12,})|\bsk-[a-z0-9_-]{12,}|\beyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/i.test(t) ||
     /\b(?:password|token|secret|api[_ -]?key|nid|card number)\s*[:=]\s*\S+/i.test(t)
   );

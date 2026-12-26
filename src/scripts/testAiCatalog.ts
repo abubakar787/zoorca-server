@@ -252,6 +252,8 @@ async function main() {
           "condition",
           "location",
           "imageUrl",
+          "sizes",
+          "colors",
           "href",
         ].sort()
       );

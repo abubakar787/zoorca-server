@@ -311,6 +311,9 @@ const buildPipeline = (scope: Scope, query: ListingQuery): Document[] => {
   if (query.q) match.$or = [{ title: escapeRegex(query.q) }, { description: escapeRegex(query.q) }];
   if (query.condition) match.condition = query.condition;
   if (query.location) match.location = escapeRegex(query.location);
+  // Exact attribute matches, escaped before use as regex, before sorting/pagination.
+  if (query.size) match.sizes = new RegExp("^" + escapeRegex(query.size).source + "$", "i");
+  if (query.color) match.colors = new RegExp("^" + escapeRegex(query.color).source + "$", "i");
   if (query.minPrice !== undefined || query.maxPrice !== undefined) {
     match.priceMinor = {
       ...(query.minPrice !== undefined ? { $gte: Math.round(query.minPrice * 100) } : {}),

@@ -34,6 +34,8 @@ const queryFields = {
   maxPrice: queryPrice.optional(),
   condition: conditions.optional(),
   location: z.string().trim().max(100).optional(),
+  size: z.string().trim().min(1).max(40).optional(),
+  color: z.string().trim().min(1).max(40).optional(),
   sort: z.enum(["newest", "oldest", "price_asc", "price_desc", "popular"]).default("newest"),
   page: z.coerce.number().int().min(1).max(10000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),

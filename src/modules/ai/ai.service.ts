@@ -56,6 +56,8 @@ type Card = {
   condition: string;
   location: string;
   imageUrl: string | null;
+  sizes: string[];
+  colors: string[];
   href: string;
 };
 
@@ -148,12 +150,13 @@ const faq: Record<FaqTopic, [string, string]> = {
   ],
 };
 
-// Check input before sending anything to OpenAI.
+// Screen public chat data before any provider request.
 export const preflight = (
   input: ChatInput
 ): Result | null => {
 
-  const text = [...input.context, input.message];
+  const text = [...input.context, input.message,
+    ...Object.values(input.previousFilters ?? {}).filter((x): x is string => typeof x === "string")];
 
   if (text.some(hasSensitiveText)) {
     throw new AiError(
@@ -285,7 +288,9 @@ const matches = (
     return false;
   }
 
-  return true;
+  const exact = (values: string[] | undefined, value: string | null | undefined) =>
+    !value || (values ?? []).some(x => x.toLowerCase() === value.toLowerCase());
+  return exact(p.sizes, q.size) && exact(p.colors, q.color);
 };
 
 // Only expose safe public fields.
@@ -299,6 +304,8 @@ const toCard = (p: PublicListing): Card => ({
   condition: p.condition,
   location: p.location,
   imageUrl: p.images[0] ?? null,
+  sizes: p.sizes ?? [],
+  colors: p.colors ?? [],
   href: "/listings/" + p.id,
 });
 
@@ -366,9 +373,9 @@ export const resolveIntent = async (
   }
 
   if (
-    [q.q, q.location].some(
+    [q.q, q.location, q.size, q.color].some(
       (x) =>
-        x !== null &&
+        typeof x === "string" &&
         (hasSensitiveText(x) || isPrivateRequest(x))
     )
   ) {
@@ -382,6 +389,8 @@ export const resolveIntent = async (
     maxPrice: q.maxPrice ?? undefined,
     condition: q.condition ?? undefined,
     location: q.location ?? undefined,
+    size: q.size ?? undefined,
+    color: q.color ?? undefined,
     sort: q.sort,
     page: 1,
     limit: 6,

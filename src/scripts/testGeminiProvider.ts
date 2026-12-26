@@ -18,6 +18,8 @@ const filters = {
   maxPrice: 3000,
   condition: "new",
   location: null,
+  size: null,
+  color: null,
   sort: "price_asc",
 };
 

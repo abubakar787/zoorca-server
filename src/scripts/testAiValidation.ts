@@ -261,7 +261,7 @@ async function main() {
 
     assert.deepEqual(
       Object.keys(sent).sort(),
-      ["activeCategorySlugs", "message", "previousQueries"].sort()
+      ["activeCategorySlugs", "message", "previousQueries", "previousFilters"].sort()
     );
 
     assert.deepEqual(
@@ -403,6 +403,8 @@ async function main() {
       "condition",
       "location",
       "imageUrl",
+      "sizes",
+      "colors",
       "href",
     ].sort()
   );
